@@ -281,11 +281,6 @@ function update(deltaTime) {
     }
   }
 }
-    if (mote.ny < -0.02) {
-      mote.ny = 1.02;
-    }
-  }
-}
 
 /**
  * Traces a smooth closed organic curve through an array of {x, y} points
