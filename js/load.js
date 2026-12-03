@@ -1,0 +1,424 @@
+/**
+ * Azimuth Needle Inclinometer - Phase 8: Load Movement & Path Following
+ * Implements the nautical cargo/load object, smooth spline-based path following
+ * along ROUTE_GEOMETRY, acceleration/deceleration physics, and movement HUD feedback.
+ */
+
+const LOAD_MAX_SPEED = 115; // Maximum speed in virtual units per second
+const LOAD_ACCELERATION = 240; // Acceleration rate in units/sec^2
+const LOAD_DECELERATION = 300; // Deceleration rate when movement keys are released
+
+// Reusable load state
+const loadState = {
+  x: 0,
+  y: 0,
+  distance: 0,
+  progress: 0,
+  speed: 0,
+  direction: 1, // 1 = forward, -1 = backward
+  rotation: 0, // Tangent heading in radians
+  status: "STOPPED", // "MOVING" | "STOPPED"
+  activeInput: 0, // 1 = W held, -1 = S held, 0 = none
+};
+
+/**
+ * Samples position and unit tangent along the route centerline at a given
+ * arc-length distance using linear interpolation between dense centerline points.
+ *
+ * @param {Object} route - Precomputed route geometry (ROUTE_GEOMETRY).
+ * @param {number} targetDistance - Distance along the route from START.
+ * @returns {{x: number, y: number, tx: number, ty: number, distance: number}}
+ */
+function sampleRouteAtDistance(route, targetDistance) {
+  const pts = route.centerline;
+  if (!pts || pts.length === 0) {
+    return { x: 0, y: 0, tx: 1, ty: 0, distance: 0 };
+  }
+
+  const clampedDist = Math.max(0, Math.min(route.totalLength, targetDistance));
+
+  if (clampedDist <= 0) {
+    const p = pts[0];
+    return { x: p.x, y: p.y, tx: p.tx, ty: p.ty, distance: 0 };
+  }
+
+  if (clampedDist >= route.totalLength) {
+    const p = pts[pts.length - 1];
+    return { x: p.x, y: p.y, tx: p.tx, ty: p.ty, distance: route.totalLength };
+  }
+
+  // Locate segment containing clampedDist
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (clampedDist >= a.distance && clampedDist <= b.distance) {
+      const span = b.distance - a.distance;
+      const t = span > 0 ? (clampedDist - a.distance) / span : 0;
+
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      const rawTx = a.tx + (b.tx - a.tx) * t;
+      const rawTy = a.ty + (b.ty - a.ty) * t;
+      const len = Math.hypot(rawTx, rawTy) || 1;
+
+      return {
+        x,
+        y,
+        tx: rawTx / len,
+        ty: rawTy / len,
+        distance: clampedDist,
+      };
+    }
+  }
+
+  const last = pts[pts.length - 1];
+  return { x: last.x, y: last.y, tx: last.tx, ty: last.ty, distance: route.totalLength };
+}
+
+/**
+ * Initializes the cargo load at the START point of the route geometry.
+ *
+ * @param {Object} route - Precomputed route geometry.
+ */
+function initLoad(route) {
+  if (!route || !route.startPoint) {
+    return;
+  }
+
+  loadState.distance = 0;
+  loadState.progress = 0;
+  loadState.speed = 0;
+  loadState.direction = 1;
+  loadState.status = "STOPPED";
+  loadState.activeInput = 0;
+
+  const startSample = sampleRouteAtDistance(route, 0);
+  loadState.x = startSample.x;
+  loadState.y = startSample.y;
+  loadState.rotation = Math.atan2(startSample.ty, startSample.tx);
+}
+
+/**
+ * Updates load acceleration, deceleration, route progress, world position,
+ * and tangent-aligned rotation using deltaTime.
+ *
+ * @param {number} deltaTime - Elapsed time since the previous frame, in seconds.
+ * @param {Object} route - Precomputed route geometry.
+ */
+function updateLoad(deltaTime, route) {
+  if (!route || !route.centerline || route.totalLength <= 0) {
+    return;
+  }
+
+  const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+
+  // Read W (forward) and S (backward) movement flags from controlState
+  const forward =
+    typeof controlState !== "undefined" && Boolean(controlState.forwardHeld);
+  const backward =
+    typeof controlState !== "undefined" && Boolean(controlState.backwardHeld);
+
+  const inputDir = (forward ? 1 : 0) - (backward ? 1 : 0);
+  loadState.activeInput = inputDir;
+
+  if (inputDir !== 0) {
+    // Accelerate smoothly toward target speed in the pressed direction
+    const targetSpeed = inputDir * LOAD_MAX_SPEED;
+    if (loadState.speed < targetSpeed) {
+      loadState.speed = Math.min(
+        targetSpeed,
+        loadState.speed + LOAD_ACCELERATION * safeDelta
+      );
+    } else if (loadState.speed > targetSpeed) {
+      loadState.speed = Math.max(
+        targetSpeed,
+        loadState.speed - LOAD_ACCELERATION * safeDelta
+      );
+    }
+  } else {
+    // Smoothly decelerate to a stop when keys are released
+    if (loadState.speed > 0) {
+      loadState.speed = Math.max(0, loadState.speed - LOAD_DECELERATION * safeDelta);
+    } else if (loadState.speed < 0) {
+      loadState.speed = Math.min(0, loadState.speed + LOAD_DECELERATION * safeDelta);
+    }
+  }
+
+  // Advance distance along the route and clamp strictly between START (0) and FINISH
+  let nextDistance = loadState.distance + loadState.speed * safeDelta;
+  if (nextDistance <= 0) {
+    nextDistance = 0;
+    if (loadState.speed < 0) {
+      loadState.speed = 0;
+    }
+  } else if (nextDistance >= route.totalLength) {
+    nextDistance = route.totalLength;
+    if (loadState.speed > 0) {
+      loadState.speed = 0;
+    }
+  }
+
+  loadState.distance = nextDistance;
+  loadState.progress = nextDistance / route.totalLength;
+
+  // Sample world position and tangent rotation from route geometry
+  const sample = sampleRouteAtDistance(route, nextDistance);
+  loadState.x = sample.x;
+  loadState.y = sample.y;
+  loadState.rotation = Math.atan2(sample.ty, sample.tx);
+
+  // Update movement status and travel direction
+  if (Math.abs(loadState.speed) > 1.5) {
+    loadState.status = "MOVING";
+    loadState.direction = loadState.speed > 0 ? 1 : -1;
+  } else {
+    loadState.status = "STOPPED";
+  }
+}
+
+/**
+ * Draws the top-down nautical cargo vessel/load aligned to the route tangent.
+ *
+ * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
+ * @param {Object} state - Current loadState object.
+ * @param {number} time - Elapsed animation time in seconds.
+ */
+function drawLoad(ctx, state, time) {
+  ctx.save();
+  ctx.translate(state.x, state.y);
+  ctx.rotate(state.rotation);
+
+  const isMoving = state.status === "MOVING";
+
+  // Subtle animated wake ripple when moving forward or backward
+  if (isMoving) {
+    const wakeDir = state.speed >= 0 ? -1 : 1;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+    ctx.strokeStyle = `rgba(103, 232, 249, ${(0.25 + pulse * 0.2).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(wakeDir * 14, -5);
+    ctx.quadraticCurveTo(wakeDir * 22, 0, wakeDir * 14, 5);
+    ctx.stroke();
+  }
+
+  // Drop shadow on the channel surface
+  ctx.shadowColor = "rgba(2, 6, 18, 0.7)";
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+
+  // Tapered top-down cargo barge hull (+X faces forward along the route)
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.lineTo(7, -7.5);
+  ctx.lineTo(-12, -7.5);
+  ctx.lineTo(-14, -4.5);
+  ctx.lineTo(-14, 4.5);
+  ctx.lineTo(-12, 7.5);
+  ctx.lineTo(7, 7.5);
+  ctx.closePath();
+
+  const hullGrad = ctx.createLinearGradient(-14, -8, 15, 8);
+  hullGrad.addColorStop(0, "#102a45");
+  hullGrad.addColorStop(0.55, "#1b4369");
+  hullGrad.addColorStop(1, "#0d2238");
+  ctx.fillStyle = hullGrad;
+  ctx.fill();
+
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  // Gold outer hull trim
+  ctx.strokeStyle = isMoving ? "#fde047" : "rgba(245, 208, 97, 0.85)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Secured cargo crate on deck
+  ctx.fillStyle = "#8a6d3b";
+  ctx.strokeStyle = "rgba(254, 240, 138, 0.7)";
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.roundRect(-8, -4.5, 11, 9, 1.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Cross-brace on cargo crate
+  ctx.strokeStyle = "rgba(254, 240, 138, 0.45)";
+  ctx.beginPath();
+  ctx.moveTo(-8, -4.5);
+  ctx.lineTo(3, 4.5);
+  ctx.moveTo(3, -4.5);
+  ctx.lineTo(-8, 4.5);
+  ctx.stroke();
+
+  // Luminous forward bow indicator
+  ctx.fillStyle = state.activeInput > 0 ? "#67e8f9" : "#38bdf8";
+  ctx.beginPath();
+  ctx.moveTo(12.5, 0);
+  ctx.lineTo(8, -3);
+  ctx.lineTo(8, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle stern indicator when reversing
+  if (state.activeInput < 0) {
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath();
+    ctx.arc(-11.5, 0, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws the Load Movement status pill (MOVING/STOPPED, direction, and route progress)
+ * and a compact controls hint on the Route Screen.
+ *
+ * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @param {Object} state - Current loadState object.
+ */
+function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
+  ctx.save();
+
+  const centerX = viewWidth * 0.5;
+  const pillW = 246;
+  const pillH = 26;
+  const pillX = centerX - pillW * 0.5;
+  const pillY = 18;
+
+  const isMoving = state.status === "MOVING";
+  const accentColor = isMoving ? "#67e8f9" : "#94a3b8";
+  const borderColor = isMoving
+    ? "rgba(103, 232, 249, 0.72)"
+    : "rgba(212, 175, 55, 0.45)";
+
+  // Top-center load status pill
+  ctx.fillStyle = "rgba(5, 17, 36, 0.88)";
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 13);
+  ctx.fill();
+  ctx.stroke();
+
+  const dirTag =
+    state.status === "STOPPED"
+      ? "IDLE"
+      : state.direction > 0
+      ? "FWD \u25B2"
+      : "REV \u25BC";
+  const progressPct = Math.round(state.progress * 100);
+
+  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  ctx.textBaseline = "middle";
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#facc15";
+  ctx.fillText("CARGO", pillX + 14, pillY + pillH * 0.5);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = accentColor;
+  ctx.fillText(`${state.status}  \u2022  ${dirTag}`, centerX + 4, pillY + pillH * 0.5);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillText(`${progressPct}%`, pillX + pillW - 14, pillY + pillH * 0.5);
+
+  // Subtle bottom-center tilt controls legend
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.font = '500 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = "rgba(186, 230, 253, 0.58)";
+  ctx.fillText(
+    "\u2191 \u2193 / A D: Tilt Rig   \u2022   Drag Instrument",
+    centerX,
+    viewHeight - 10
+  );
+
+  drawMovementInstructions(ctx, viewWidth, viewHeight, state);
+
+  ctx.restore();
+}
+
+/**
+ * Draws a single compact movement instruction row with "PRESS", a keyboard-style
+ * keycap icon, and the action label.
+ */
+function drawKeyInstructionRow(ctx, x, y, keyChar, actionText, isActive, activeColor) {
+  ctx.font = '700 8.5px "Segoe UI", system-ui, sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+
+  // "PRESS" label
+  ctx.fillStyle = "rgba(186, 230, 253, 0.78)";
+  ctx.fillText("PRESS", x, y);
+
+  // Keyboard-style keycap icon
+  const keyX = x + 35;
+  const keySize = 15;
+  ctx.fillStyle = isActive ? "rgba(34, 211, 238, 0.2)" : "rgba(15, 23, 42, 0.95)";
+  ctx.strokeStyle = isActive ? activeColor : "rgba(245, 208, 97, 0.7)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(keyX, y - keySize * 0.5, keySize, keySize, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = isActive ? activeColor : "#fef3c7";
+  ctx.textAlign = "center";
+  ctx.fillText(keyChar, keyX + keySize * 0.5, y + 0.5);
+
+  // Action label ("– FORWARD" / "– BACKWARD")
+  ctx.textAlign = "left";
+  ctx.fillStyle = isActive ? activeColor : "rgba(226, 232, 240, 0.88)";
+  ctx.fillText(actionText, keyX + keySize + 6, y);
+}
+
+/**
+ * Draws compact movement instructions at the bottom-right of the Route Screen.
+ *
+ * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @param {Object} state - Current loadState object.
+ */
+function drawMovementInstructions(ctx, viewWidth, viewHeight, state) {
+  const cardW = 166;
+  const cardH = 48;
+  const cardX = viewWidth - cardW - 22;
+  const cardY = viewHeight - cardH - 44;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(5, 17, 36, 0.88)";
+  ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  drawKeyInstructionRow(
+    ctx,
+    cardX + 10,
+    cardY + 14,
+    "W",
+    "\u2013 FORWARD",
+    state.activeInput > 0,
+    "#67e8f9"
+  );
+  drawKeyInstructionRow(
+    ctx,
+    cardX + 10,
+    cardY + 34,
+    "S",
+    "\u2013 BACKWARD",
+    state.activeInput < 0,
+    "#fbbf24"
+  );
+
+  ctx.restore();
+}
