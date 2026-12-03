@@ -13,12 +13,16 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md    # Project documentation and setup instructions
 ```
 
-## Phase 2 Status
+## Current Status (Visual Design & Game Loop)
 
-Phase 2 (Canvas and Game Loop) is complete:
 - Responsive `800x600` (4:3) logical canvas in `js/main.js` that resizes with the browser window while preserving aspect ratio and scaling for `devicePixelRatio`.
 - Continuous `requestAnimationFrame` game loop with `deltaTime` calculation and separate `update(deltaTime)` and `draw()` functions.
-- Canvas cleared every frame, rendering a dark background and the temporary label `Azimuth Needle Inclinometer – Game Initializing`.
+- Layered nautical cartography visual theme drawn with modular Canvas 2D functions:
+  - Deep navy & midnight-blue ocean gradients with soft pulsing turquoise/cyan lighting and edge vignette.
+  - Faint latitude/longitude navigation grid, rhumb lines, and organic bathymetric contour lines.
+  - Gently animated ocean wave ribbons and drifting atmospheric motes.
+  - Large golden & cyan 16-point compass rose centerpiece with 360° graduation ticks and cardinal markers.
+  - Double-ruled golden chart frame, corner ornaments, scale bar, and prominent title/subtitle (`AZIMUTH NEEDLE INCLINOMETER` — *Navigate the Waters. Master the Balance.*).
 
 No player, enemies, movement, physics, collisions, levels, scoring, or hazards are implemented yet.
 
@@ -26,6 +30,4 @@ No player, enemies, movement, physics, collisions, levels, scoring, or hazards a
 
 1. Open `index.html` directly in any modern web browser, **or**
 2. Serve the project directory with a local static server (for example, `python -m http.server 8000` or VS Code Live Server) and visit `http://localhost:8000`.
-3. Confirm the canvas displays `"Azimuth Needle Inclinometer – Game Initializing"` centered on a dark background and resizes smoothly when the window is resized.
-4. Open the browser Developer Tools Console (`F12` -> Console) to confirm:
-   `Azimuth Needle Inclinometer initialized: logical canvas (800x600) and game loop started.`
+3. Confirm the nautical chart, animated waves, compass rose, and title render cleanly and resize smoothly without distortion when the window is resized.
