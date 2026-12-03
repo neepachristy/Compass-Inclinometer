@@ -39,14 +39,126 @@ function initBalanceSystem(
     Number.isFinite(suspensionLength) && suspensionLength > 0
       ? suspensionLength
       : PLUMB_BOB_DEFAULT_LENGTH;
-  balanceState.inclinationAngle = Number.isFinite(initialInclination)
-    ? initialInclination
-    : 0;
+  balanceState.inclinationAngle = 0;
   balanceState.horizontalDisplacement = 0;
   balanceState.verticalDisplacement = balanceState.suspensionLength;
   balanceState.verticalRise = 0;
   balanceState.stabilityPercent = 100;
   balanceState.balanceStatus = "STABLE";
+  setInclinationAngle(initialInclination);
+}
+
+/**
+ * Calculates the horizontal and vertical displacement of the plumb-bob
+ * using trigonometry (sine and cosine of the inclination angle).
+ *
+ * @param {number} inclinationDeg - Rig inclination angle in degrees.
+ * @param {number} length - Suspension string length in world units.
+ * @returns {{horizontalDisplacement: number, verticalDisplacement: number, verticalRise: number}}
+ */
+function calculatePlumbBobDisplacement(inclinationDeg, length) {
+  const safeAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
+  const safeLength =
+    Number.isFinite(length) && length > 0 ? length : PLUMB_BOB_DEFAULT_LENGTH;
+
+  const angleRad = (safeAngle * Math.PI) / 180;
+  const horizontalDisplacement = safeLength * Math.sin(angleRad);
+  const verticalDisplacement = safeLength * Math.cos(angleRad);
+  const verticalRise = safeLength - verticalDisplacement;
+
+  return {
+    horizontalDisplacement,
+    verticalDisplacement,
+    verticalRise,
+  };
+}
+
+/**
+ * Calculates the current balance stability percentage (0% to 100%)
+ * based on how close the inclination angle is to the maximum safe limit.
+ *
+ * @param {number} inclinationDeg - Rig inclination angle in degrees.
+ * @returns {number} Stability percentage between 0 and 100.
+ */
+function calculateBalanceStability(inclinationDeg) {
+  const safeAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
+  const ratio = Math.min(Math.abs(safeAngle) / BALANCE_MAX_INCLINATION, 1);
+  return Math.round((1 - ratio) * 100);
+}
+
+/**
+ * Determines the current balance status ("STABLE", "CAUTION", or "UNSTABLE")
+ * from the inclination angle.
+ *
+ * @param {number} inclinationDeg - Rig inclination angle in degrees.
+ * @returns {string} Balance status label.
+ */
+function getBalanceStatus(inclinationDeg) {
+  const safeAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
+  const absAngle = Math.abs(safeAngle);
+
+  if (absAngle >= BALANCE_UNSTABLE_THRESHOLD) {
+    return "UNSTABLE";
+  }
+  if (absAngle >= BALANCE_CAUTION_THRESHOLD) {
+    return "CAUTION";
+  }
+  return "STABLE";
+}
+
+/**
+ * Sets the rig's inclination angle (separate from azimuthHeading) and
+ * recalculates plumb-bob displacement, stability percentage, and status.
+ *
+ * @param {number} inclinationDeg - Target inclination angle in degrees.
+ */
+function setInclinationAngle(inclinationDeg) {
+  const validAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
+  const clamped = Math.max(
+    -BALANCE_MAX_INCLINATION,
+    Math.min(BALANCE_MAX_INCLINATION, validAngle)
+  );
+
+  const displacement = calculatePlumbBobDisplacement(
+    clamped,
+    balanceState.suspensionLength
+  );
+
+  balanceState.inclinationAngle = clamped;
+  balanceState.horizontalDisplacement = displacement.horizontalDisplacement;
+  balanceState.verticalDisplacement = displacement.verticalDisplacement;
+  balanceState.verticalRise = displacement.verticalRise;
+  balanceState.stabilityPercent = calculateBalanceStability(clamped);
+  balanceState.balanceStatus = getBalanceStatus(clamped);
+}
+
+/**
+ * Updates the separate azimuth heading variable (independent of inclination).
+ *
+ * @param {number} headingDeg - Azimuth compass heading in degrees.
+ */
+function setAzimuthHeading(headingDeg) {
+  if (Number.isFinite(headingDeg)) {
+    balanceState.azimuthHeading = ((headingDeg % 360) + 360) % 360;
+  }
+}
+
+/**
+ * Updates the controlled test inclination oscillation using deltaTime.
+ *
+ * @param {number} deltaTime - Elapsed time since the previous frame, in seconds.
+ */
+function updateBalanceSystem(deltaTime) {
+  if (!balanceState.testMode) {
+    return;
+  }
+
+  const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+  balanceState.testTime += safeDelta;
+
+  // Smooth controlled sweep (-40° to +40°) to exercise STABLE, CAUTION, and UNSTABLE
+  const testInclination = 40 * Math.sin(balanceState.testTime * 0.55);
+  setInclinationAngle(testInclination);
 }
 
 /**
