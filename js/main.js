@@ -12,10 +12,23 @@ const SAFE_HEIGHT = 600;
 // Maximum deltaTime (in seconds) to prevent large jumps if the tab loses focus
 const MAX_DELTA_TIME = 0.1;
 
-// Canvas and rendering context references
+// Screen state constants
+const SCREEN_TITLE = "title";
+const SCREEN_ROUTE = "route";
+const TRANSITION_SPEED = 3.2; // Fade speed (alpha units per second)
+
+// Canvas, UI button, and rendering context references
 let container = null;
 let canvas = null;
 let ctx = null;
+let enterRouteBtn = null;
+let backToMapBtn = null;
+
+// Active screen and smooth transition state
+let currentScreen = SCREEN_TITLE;
+let targetScreen = SCREEN_TITLE;
+let transitionPhase = "idle"; // "idle" | "fadeOut" | "fadeIn"
+let transitionAlpha = 0;
 
 // Dynamic viewport state in virtual world units (updated on resize)
 let viewWidth = SAFE_WIDTH;
@@ -210,7 +223,35 @@ function resizeCanvas() {
 }
 
 /**
- * Updates subtle ambient animations using deltaTime.
+ * Shows the appropriate navigation button for the active screen.
+ */
+function syncScreenButtons() {
+  if (enterRouteBtn) {
+    const showEnter = currentScreen === SCREEN_TITLE && transitionPhase === "idle";
+    enterRouteBtn.classList.toggle("is-hidden", !showEnter);
+  }
+  if (backToMapBtn) {
+    const showBack = currentScreen === SCREEN_ROUTE && transitionPhase === "idle";
+    backToMapBtn.classList.toggle("is-hidden", !showBack);
+  }
+}
+
+/**
+ * Initiates a smooth fade transition to the requested screen ("title" or "route").
+ *
+ * @param {string} nextScreen - Target screen identifier.
+ */
+function switchScreen(nextScreen) {
+  if (nextScreen === currentScreen && transitionPhase === "idle") {
+    return;
+  }
+  targetScreen = nextScreen;
+  transitionPhase = "fadeOut";
+  syncScreenButtons();
+}
+
+/**
+ * Updates subtle ambient animations and screen transitions using deltaTime.
  *
  * @param {number} deltaTime - Elapsed time since the previous frame, in seconds.
  */
@@ -220,6 +261,26 @@ function update(deltaTime) {
   for (let i = 0; i < atmosphericMotes.length; i++) {
     const mote = atmosphericMotes[i];
     mote.ny -= mote.speedNormY * deltaTime;
+    if (mote.ny < -0.02) {
+      mote.ny = 1.02;
+    }
+  }
+
+  // Smooth fade transition between "title" and "route" screens
+  if (transitionPhase === "fadeOut") {
+    transitionAlpha = Math.min(transitionAlpha + TRANSITION_SPEED * deltaTime, 1);
+    if (transitionAlpha >= 1) {
+      currentScreen = targetScreen;
+      transitionPhase = "fadeIn";
+    }
+  } else if (transitionPhase === "fadeIn") {
+    transitionAlpha = Math.max(transitionAlpha - TRANSITION_SPEED * deltaTime, 0);
+    if (transitionAlpha <= 0) {
+      transitionPhase = "idle";
+      syncScreenButtons();
+    }
+  }
+}
     if (mote.ny < -0.02) {
       mote.ny = 1.02;
     }
@@ -1516,8 +1577,75 @@ function drawTitleHeader(time) {
 }
 
 /**
- * Clears the canvas and renders the full-viewport ocean layers and
- * proportionally scaled nautical map features in back-to-front order.
+ * Renders the shared full-viewport ocean, cartography, islands, rocks,
+ * compass rose, and buoy environment used by both screens.
+ */
+function drawSharedNauticalEnvironment() {
+  // Full-viewport ocean, grid, bathymetric contours, and waves
+  drawOceanBackground(elapsedTime, viewWidth, viewHeight);
+  drawCartographyGrid(viewWidth, viewHeight, safeOffsetX, safeOffsetY);
+  drawContourLines(elapsedTime, viewWidth, safeOffsetY);
+  drawOceanWaves(elapsedTime, viewWidth, viewHeight);
+
+  // Centered, uncropped, unstretched core nautical map elements
+  ctx.save();
+  ctx.translate(safeOffsetX, safeOffsetY);
+  drawCompassRose(SAFE_WIDTH * 0.5, SAFE_HEIGHT * 0.58, 148, elapsedTime);
+  drawShallowWaterRegions(elapsedTime);
+  drawIslandsAndCoastlines();
+  drawRockyFormations(elapsedTime);
+  drawNauticalChartDetails();
+  drawNavigationBuoys(elapsedTime);
+  ctx.restore();
+}
+
+/**
+ * Renders Screen 1: Opening / Title Screen (nautical map + prominent title & subtitle).
+ */
+function drawTitleScreen() {
+  drawSharedNauticalEnvironment();
+
+  ctx.save();
+  ctx.translate(safeOffsetX, safeOffsetY);
+  drawTitleHeader(elapsedTime);
+  ctx.restore();
+
+  drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
+  drawCartographicDetailsOverlay(viewWidth, viewHeight);
+}
+
+/**
+ * Renders Screen 2: Route Screen (nautical map + winding switchback track,
+ * continuous boundaries, direction indicators, and START/FINISH markers).
+ */
+function drawRouteScreen() {
+  drawSharedNauticalEnvironment();
+
+  ctx.save();
+  ctx.translate(safeOffsetX, safeOffsetY);
+  drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
+  ctx.restore();
+
+  drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
+  drawCartographicDetailsOverlay(viewWidth, viewHeight);
+}
+
+/**
+ * Draws a smooth deep-navy fade overlay during screen transitions.
+ */
+function drawScreenTransitionOverlay() {
+  if (transitionAlpha <= 0) {
+    return;
+  }
+  ctx.save();
+  ctx.fillStyle = `rgba(4, 11, 24, ${transitionAlpha.toFixed(3)})`;
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+  ctx.restore();
+}
+
+/**
+ * Clears the canvas and renders the active screen ("title" or "route")
+ * in back-to-front order.
  */
 function draw() {
   if (!ctx || !canvas) {
@@ -1533,28 +1661,13 @@ function draw() {
   const scaleY = canvas.height / viewHeight;
   ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
-  // 1. Full-viewport ocean, grid, bathymetric contours, and waves
-  drawOceanBackground(elapsedTime, viewWidth, viewHeight);
-  drawCartographyGrid(viewWidth, viewHeight, safeOffsetX, safeOffsetY);
-  drawContourLines(elapsedTime, viewWidth, safeOffsetY);
-  drawOceanWaves(elapsedTime, viewWidth, viewHeight);
+  if (currentScreen === SCREEN_ROUTE) {
+    drawRouteScreen();
+  } else {
+    drawTitleScreen();
+  }
 
-  // 2. Centered, uncropped, unstretched core nautical map elements
-  ctx.save();
-  ctx.translate(safeOffsetX, safeOffsetY);
-  drawCompassRose(SAFE_WIDTH * 0.5, SAFE_HEIGHT * 0.58, 148, elapsedTime);
-  drawShallowWaterRegions(elapsedTime);
-  drawIslandsAndCoastlines();
-  drawRockyFormations(elapsedTime);
-  drawNauticalChartDetails();
-  drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
-  drawNavigationBuoys(elapsedTime);
-  drawTitleHeader(elapsedTime);
-  ctx.restore();
-
-  // 3. Full-viewport atmospheric motes and subtle corner/scale-bar accents
-  drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
-  drawCartographicDetailsOverlay(viewWidth, viewHeight);
+  drawScreenTransitionOverlay();
 }
 
 /**
@@ -1578,11 +1691,14 @@ function gameLoop(timestamp) {
 }
 
 /**
- * Initializes the canvas, registers resize handling, and starts the game loop.
+ * Initializes the canvas, binds screen navigation buttons, registers resize
+ * handling, and starts the single game loop.
  */
 function initializeGameCanvas() {
   container = document.getElementById("game-container");
   canvas = document.getElementById("game-canvas");
+  enterRouteBtn = document.getElementById("enter-route-btn");
+  backToMapBtn = document.getElementById("back-to-map-btn");
 
   if (!container) {
     console.error("Initialization failed: #game-container element not found.");
@@ -1600,11 +1716,19 @@ function initializeGameCanvas() {
     return;
   }
 
+  if (enterRouteBtn) {
+    enterRouteBtn.addEventListener("click", () => switchScreen(SCREEN_ROUTE));
+  }
+  if (backToMapBtn) {
+    backToMapBtn.addEventListener("click", () => switchScreen(SCREEN_TITLE));
+  }
+  syncScreenButtons();
+
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
 
   console.info(
-    `Azimuth Needle Inclinometer initialized: full-viewport canvas (${canvas.width}x${canvas.height}) and game loop started.`
+    `Azimuth Needle Inclinometer initialized: full-viewport canvas (${canvas.width}x${canvas.height}) on "${currentScreen}" screen.`
   );
 
   if (animationFrameId === null) {
