@@ -5,6 +5,7 @@
  */
 
 const INCLINATION_KEY_SPEED = 42; // Degrees per second when holding a key
+const INCLINATION_DRAG_SENSITIVITY = 0.45; // Degrees per virtual pixel dragged
 
 // Reusable input state
 const controlState = {
@@ -14,6 +15,7 @@ const controlState = {
   isDragging: false,
   dragTarget: null, // "inclinometer" | "balance" | null
   isHoveringControl: false,
+  hoverTarget: null,
   dragStartX: 0,
   dragStartAngle: 0,
   initialized: false,
@@ -22,6 +24,9 @@ const controlState = {
 // Stored bound listener references for clean registration/removal
 let boundKeyDownHandler = null;
 let boundKeyUpHandler = null;
+let boundMouseDownHandler = null;
+let boundMouseMoveHandler = null;
+let boundMouseUpHandler = null;
 let boundBlurHandler = null;
 
 /**
@@ -66,6 +71,152 @@ function resetControlInputs() {
   controlState.decreaseHeld = false;
   controlState.isDragging = false;
   controlState.dragTarget = null;
+  controlState.isHoveringControl = false;
+  controlState.hoverTarget = null;
+  if (typeof canvas !== "undefined" && canvas) {
+    canvas.style.cursor = "default";
+  }
+}
+
+/**
+ * Converts browser client coordinates to virtual world coordinates.
+ *
+ * @param {number} clientX - Pointer X in viewport pixels.
+ * @param {number} clientY - Pointer Y in viewport pixels.
+ * @returns {{x: number, y: number}|null} Virtual world coordinates or null.
+ */
+function clientToWorldCoords(clientX, clientY) {
+  if (typeof canvas === "undefined" || !canvas) {
+    return null;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = viewWidth / Math.max(rect.width, 1);
+  const scaleY = viewHeight / Math.max(rect.height, 1);
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY,
+  };
+}
+
+/**
+ * Checks whether a virtual world point is inside the inclinometer dial
+ * or the plumb-bob balance HUD panel.
+ *
+ * @param {number} worldX - Virtual world X.
+ * @param {number} worldY - Virtual world Y.
+ * @returns {"inclinometer"|"balance"|null} Hit control target or null.
+ */
+function hitTestInteractiveRig(worldX, worldY) {
+  if (typeof getInclinometerLayout === "function") {
+    const inc = getInclinometerLayout(viewWidth, viewHeight);
+    const dist = Math.hypot(worldX - inc.cx, worldY - inc.cy);
+    if (dist <= inc.radius + 12) {
+      return "inclinometer";
+    }
+  }
+
+  if (typeof getBalanceHUDLayout === "function") {
+    const bal = getBalanceHUDLayout(viewWidth, viewHeight);
+    if (
+      worldX >= bal.panelX - 6 &&
+      worldX <= bal.panelX + bal.panelW + 6 &&
+      worldY >= bal.panelY - 6 &&
+      worldY <= bal.panelY + bal.panelH + 6
+    ) {
+      return "balance";
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Handles mousedown on the canvas to begin dragging the inclinometer or balance rig.
+ *
+ * @param {MouseEvent} event - Browser mouse event.
+ */
+function handleMouseDown(event) {
+  if (event.button !== 0 || event.target !== canvas) {
+    return;
+  }
+  if (
+    typeof currentScreen === "undefined" ||
+    currentScreen !== SCREEN_ROUTE ||
+    transitionPhase !== "idle"
+  ) {
+    return;
+  }
+
+  const worldPt = clientToWorldCoords(event.clientX, event.clientY);
+  if (!worldPt) {
+    return;
+  }
+
+  const hitTarget = hitTestInteractiveRig(worldPt.x, worldPt.y);
+  if (!hitTarget) {
+    return;
+  }
+
+  controlState.isDragging = true;
+  controlState.dragTarget = hitTarget;
+  controlState.dragStartX = worldPt.x;
+  controlState.dragStartAngle =
+    typeof balanceState !== "undefined" ? balanceState.inclinationAngle : 0;
+  canvas.style.cursor = "grabbing";
+}
+
+/**
+ * Handles mousemove across the window for smooth dragging and hover cursor feedback.
+ *
+ * @param {MouseEvent} event - Browser mouse event.
+ */
+function handleMouseMove(event) {
+  if (
+    typeof currentScreen === "undefined" ||
+    currentScreen !== SCREEN_ROUTE ||
+    transitionPhase !== "idle"
+  ) {
+    if (controlState.isDragging) {
+      controlState.isDragging = false;
+      controlState.dragTarget = null;
+    }
+    if (typeof canvas !== "undefined" && canvas) {
+      canvas.style.cursor = "default";
+    }
+    return;
+  }
+
+  const worldPt = clientToWorldCoords(event.clientX, event.clientY);
+  if (!worldPt) {
+    return;
+  }
+
+  if (controlState.isDragging) {
+    const deltaX = worldPt.x - controlState.dragStartX;
+    const nextAngle =
+      controlState.dragStartAngle + deltaX * INCLINATION_DRAG_SENSITIVITY;
+    applyPlayerInclination(nextAngle);
+    return;
+  }
+
+  const hoverTarget = hitTestInteractiveRig(worldPt.x, worldPt.y);
+  controlState.isHoveringControl = hoverTarget !== null;
+  controlState.hoverTarget = hoverTarget;
+  canvas.style.cursor = controlState.isHoveringControl ? "grab" : "default";
+}
+
+/**
+ * Handles mouseup anywhere in the window so drag release always finishes cleanly.
+ */
+function handleMouseUp() {
+  if (!controlState.isDragging) {
+    return;
+  }
+  controlState.isDragging = false;
+  controlState.dragTarget = null;
+  if (typeof canvas !== "undefined" && canvas) {
+    canvas.style.cursor = controlState.isHoveringControl ? "grab" : "default";
+  }
 }
 
 /**
@@ -168,10 +319,18 @@ function initControls() {
 
   boundKeyDownHandler = handleKeyDown;
   boundKeyUpHandler = handleKeyUp;
+  boundMouseDownHandler = handleMouseDown;
+  boundMouseMoveHandler = handleMouseMove;
+  boundMouseUpHandler = handleMouseUp;
   boundBlurHandler = resetControlInputs;
 
   window.addEventListener("keydown", boundKeyDownHandler);
   window.addEventListener("keyup", boundKeyUpHandler);
+  if (typeof canvas !== "undefined" && canvas) {
+    canvas.addEventListener("mousedown", boundMouseDownHandler);
+  }
+  window.addEventListener("mousemove", boundMouseMoveHandler);
+  window.addEventListener("mouseup", boundMouseUpHandler);
   window.addEventListener("blur", boundBlurHandler);
 
   controlState.initialized = true;
@@ -190,6 +349,15 @@ function destroyControls() {
   }
   if (boundKeyUpHandler) {
     window.removeEventListener("keyup", boundKeyUpHandler);
+  }
+  if (boundMouseDownHandler && typeof canvas !== "undefined" && canvas) {
+    canvas.removeEventListener("mousedown", boundMouseDownHandler);
+  }
+  if (boundMouseMoveHandler) {
+    window.removeEventListener("mousemove", boundMouseMoveHandler);
+  }
+  if (boundMouseUpHandler) {
+    window.removeEventListener("mouseup", boundMouseUpHandler);
   }
   if (boundBlurHandler) {
     window.removeEventListener("blur", boundBlurHandler);
