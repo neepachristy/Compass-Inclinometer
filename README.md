@@ -13,19 +13,19 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md    # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 3: Full-Window Nautical Map Environment)
+## Current Status (Phase 4: Switchback Tracks and Route Boundaries)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
-- Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
+- Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
 - Continuous `requestAnimationFrame` game loop with `deltaTime` calculation and separate `update(deltaTime)` and `draw()` functions.
-- Detailed nautical map environment rendered with reusable Canvas 2D functions:
-  - Layered deep-navy & midnight-blue ocean gradients with submarine basin shading, animated wave ribbons, and current ripples.
-  - Naturally shaped islands (`Emerald Atoll`, `Beacon Cay`, `Saffron Shoal`, `Basalt Outcrop`, and satellite islet) with smooth organic coastlines, sandy beaches, and multi-tier terrain elevation shading.
-  - Turquoise shallow-water reef halos with gently pulsing surf rings and jagged rocky formations.
-  - Latitude/longitude grid, rhumb lines, bathymetric depth contours, sounding depth labels (`18m`–`210m`), chart annotations, and bobbing navigation buoy markers (`B-1`, `R-2`, `C-3`, `N-4`) with beacon pulses.
-  - Retained 16-point golden & cyan compass rose centerpiece, double-ruled chart frame, and title header (`AZIMUTH NEEDLE INCLINOMETER` — *Navigate the Waters. Master the Balance.*).
+- Winding switchback track & route boundary system in `js/main.js`:
+  - `buildRouteGeometry(...)` precomputes a smooth Catmull-Rom centerline with tangents, normals, arc-length distances, and continuous left/right boundaries (`ROUTE_GEOMETRY`) ready for future movement and collision checks.
+  - `drawTrackSurface(...)` renders the slate-teal playable channel, seabed drop shadow, inner highlight, and dashed golden centerline.
+  - `drawRouteBoundaries(...)` renders continuous gold (left) and cyan (right) boundary rails.
+  - `drawDirectionIndicators(...)` and `drawStartAndFinishMarkers(...)` render animated travel chevrons and `START` / `FINISH` harbor medallions.
+- Retains all Phase 3 nautical map environment features (ocean depth shading, organic islands, shallow-water reefs, rocky formations, chart grid/soundings, compass rose, and buoys).
 
-No player, enemies, tracks, loads, plumb-bobs, physics, collisions, storms, or gameplay mechanics are implemented yet.
+No player, inclinometer, plumb-bob, load movement, physics, collisions, storms, or scoring are implemented yet.
 
 ## How to Run
 

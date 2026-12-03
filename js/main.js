@@ -127,6 +127,32 @@ const NAVIGATION_BUOYS = [
   { x: 286, y: 398, color: "#38bdf8", glow: "56, 189, 248", label: "N-4", phase: 3.9 },
 ];
 
+// Main switchback track control points in SAFE_WIDTH x SAFE_HEIGHT space
+const SWITCHBACK_CONTROL_POINTS = [
+  { x: 95, y: 544 },  // START: Southwest Channel
+  { x: 250, y: 546 }, // South Strait
+  { x: 338, y: 492 }, // Turn north past Basalt Outcrop
+  { x: 292, y: 368 }, // Switchback bend 1
+  { x: 252, y: 265 }, // Switchback bend 2 (west channel)
+  { x: 335, y: 165 }, // Curve into Northern Strait
+  { x: 465, y: 160 }, // Across Northern Basin
+  { x: 562, y: 212 }, // Curve past Beacon Cay
+  { x: 478, y: 294 }, // Switchback hairpin 3 (central-east)
+  { x: 452, y: 398 }, // Southbound sweep
+  { x: 518, y: 492 }, // Switchback bend 4 (around Saffron Shoal)
+  { x: 638, y: 340 }, // East Channel approach
+  { x: 728, y: 322 }, // FINISH: East Harbor
+];
+
+const TRACK_HALF_WIDTH = 22;
+
+// Precomputed switchback route geometry (centerline, normals, and boundaries)
+const ROUTE_GEOMETRY = buildRouteGeometry(
+  SWITCHBACK_CONTROL_POINTS,
+  24,
+  TRACK_HALF_WIDTH
+);
+
 /**
  * Creates a fixed pool of subtle drifting atmospheric motes using normalized
  * 0..1 coordinates so they distribute evenly across any screen aspect ratio.
@@ -1072,6 +1098,347 @@ function drawCartographicDetailsOverlay(width, height) {
 }
 
 /**
+ * Evaluates a point on a Catmull-Rom spline segment for t in [0, 1].
+ */
+function evaluateCatmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return {
+    x:
+      0.5 *
+      (2 * p1.x +
+        (-p0.x + p2.x) * t +
+        (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+        (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+    y:
+      0.5 *
+      (2 * p1.y +
+        (-p0.y + p2.y) * t +
+        (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+        (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+  };
+}
+
+/**
+ * Builds reusable switchback route geometry (dense centerline with tangents,
+ * normals, arc-length distances, and continuous left/right boundary rails).
+ *
+ * @param {Array<{x: number, y: number}>} controlPoints - Route waypoints.
+ * @param {number} samplesPerSegment - Subdivisions per spline segment.
+ * @param {number} halfWidth - Half-width of the playable track.
+ * @returns {Object} Precomputed route geometry for rendering and future collisions.
+ */
+function buildRouteGeometry(controlPoints, samplesPerSegment, halfWidth) {
+  const rawPoints = [];
+  const count = controlPoints.length;
+
+  for (let i = 0; i < count - 1; i++) {
+    const p0 = controlPoints[Math.max(i - 1, 0)];
+    const p1 = controlPoints[i];
+    const p2 = controlPoints[i + 1];
+    const p3 = controlPoints[Math.min(i + 2, count - 1)];
+
+    const steps = i === count - 2 ? samplesPerSegment : samplesPerSegment - 1;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / samplesPerSegment;
+      rawPoints.push(evaluateCatmullRom(p0, p1, p2, p3, t));
+    }
+  }
+
+  const centerline = [];
+  const leftBoundary = [];
+  const rightBoundary = [];
+  let totalLength = 0;
+
+  for (let i = 0; i < rawPoints.length; i++) {
+    const prev = rawPoints[Math.max(i - 1, 0)];
+    const curr = rawPoints[i];
+    const next = rawPoints[Math.min(i + 1, rawPoints.length - 1)];
+
+    if (i > 0) {
+      totalLength += Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    }
+
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const tx = dx / len;
+    const ty = dy / len;
+    // Left normal (-ty, tx) and right normal (ty, -tx) relative to travel direction
+    const nx = -ty;
+    const ny = tx;
+
+    centerline.push({
+      x: curr.x,
+      y: curr.y,
+      tx,
+      ty,
+      nx,
+      ny,
+      distance: totalLength,
+    });
+
+    leftBoundary.push({
+      x: curr.x + nx * halfWidth,
+      y: curr.y + ny * halfWidth,
+    });
+
+    rightBoundary.push({
+      x: curr.x - nx * halfWidth,
+      y: curr.y - ny * halfWidth,
+    });
+  }
+
+  return {
+    controlPoints,
+    halfWidth,
+    centerline,
+    leftBoundary,
+    rightBoundary,
+    totalLength,
+    startPoint: centerline[0],
+    finishPoint: centerline[centerline.length - 1],
+  };
+}
+
+/**
+ * Traces a continuous polyline path from an array of {x, y} points.
+ *
+ * @param {Array<{x: number, y: number}>} points - Path vertices.
+ */
+function tracePolyline(points) {
+  if (points.length === 0) {
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+}
+
+/**
+ * Draws the playable switchback track surface with depth shadow,
+ * maritime channel fill, subtle inner highlight, and dashed centerline.
+ *
+ * @param {Object} route - Precomputed route geometry.
+ */
+function drawTrackSurface(route) {
+  const trackWidth = route.halfWidth * 2;
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // Soft seabed shadow beneath the track for visual depth
+  tracePolyline(route.centerline);
+  ctx.strokeStyle = "rgba(2, 6, 18, 0.55)";
+  ctx.lineWidth = trackWidth + 10;
+  ctx.stroke();
+
+  // Main playable track surface (rich slate-teal distinct from the deep ocean)
+  tracePolyline(route.centerline);
+  ctx.strokeStyle = "rgba(15, 52, 82, 0.88)";
+  ctx.lineWidth = trackWidth;
+  ctx.stroke();
+
+  // Inner luminous channel highlight for depth and polish
+  tracePolyline(route.centerline);
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+  ctx.lineWidth = trackWidth * 0.52;
+  ctx.stroke();
+
+  // Subtle nautical dashed centerline
+  tracePolyline(route.centerline);
+  ctx.strokeStyle = "rgba(245, 208, 97, 0.34)";
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([8, 12]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.restore();
+}
+
+/**
+ * Draws continuous, smooth left and right route boundaries along the track.
+ *
+ * @param {Object} route - Precomputed route geometry.
+ */
+function drawRouteBoundaries(route) {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  const rails = [
+    { points: route.leftBoundary, color: "rgba(245, 208, 97, 0.9)" },
+    { points: route.rightBoundary, color: "rgba(103, 232, 249, 0.85)" },
+  ];
+
+  for (let i = 0; i < rails.length; i++) {
+    const rail = rails[i];
+
+    // Dark outer edge for crisp contrast against the ocean
+    tracePolyline(rail.points);
+    ctx.strokeStyle = "rgba(4, 11, 24, 0.8)";
+    ctx.lineWidth = 4.2;
+    ctx.stroke();
+
+    // Primary harmonious boundary rail
+    tracePolyline(rail.points);
+    ctx.strokeStyle = rail.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws subtle animated directional chevron arrows along the route centerline.
+ *
+ * @param {Object} route - Precomputed route geometry.
+ * @param {number} time - Elapsed animation time in seconds.
+ */
+function drawDirectionIndicators(route, time) {
+  ctx.save();
+  const spacing = 92;
+  let nextMarkerDist = 70;
+  const maxDist = route.totalLength - 55;
+
+  for (let i = 0; i < route.centerline.length; i++) {
+    const pt = route.centerline[i];
+    if (pt.distance >= nextMarkerDist && pt.distance <= maxDist) {
+      const angle = Math.atan2(pt.ty, pt.tx);
+      const pulse = 0.45 + 0.35 * Math.sin(time * 2.4 - pt.distance * 0.025);
+
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(angle);
+
+      ctx.strokeStyle = `rgba(254, 240, 138, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      ctx.beginPath();
+      ctx.moveTo(-4, -5);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(-4, 5);
+      ctx.stroke();
+
+      ctx.restore();
+      nextMarkerDist += spacing;
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws a nautical harbor medallion marker and label for START or FINISH.
+ */
+function drawRouteEndpointMarker(point, label, primaryColor, glowRgb, time, labelOffsetY) {
+  ctx.save();
+  const pulse = 0.5 + 0.5 * Math.sin(time * 2.2);
+
+  // Outer beacon halo
+  const halo = ctx.createRadialGradient(point.x, point.y, 4, point.x, point.y, 26 + pulse * 5);
+  halo.addColorStop(0, `rgba(${glowRgb}, ${0.38 + pulse * 0.18})`);
+  halo.addColorStop(1, `rgba(${glowRgb}, 0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, 31, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pulsing outer ring
+  ctx.strokeStyle = `rgba(${glowRgb}, ${0.4 + pulse * 0.25})`;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, 14 + pulse * 2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Medallion core
+  ctx.fillStyle = "#08192f";
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Inner compass diamond
+  ctx.fillStyle = primaryColor;
+  ctx.beginPath();
+  ctx.moveTo(point.x, point.y - 5);
+  ctx.lineTo(point.x + 5, point.y);
+  ctx.lineTo(point.x, point.y + 5);
+  ctx.lineTo(point.x - 5, point.y);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp badge label
+  const badgeY = point.y + labelOffsetY;
+  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  const textWidth = ctx.measureText(label).width;
+  const pillW = textWidth + 14;
+  const pillH = 16;
+
+  ctx.fillStyle = "rgba(4, 11, 24, 0.88)";
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(point.x - pillW * 0.5, badgeY - pillH * 0.5, pillW, pillH, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = primaryColor;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, point.x, badgeY + 0.5);
+
+  ctx.restore();
+}
+
+/**
+ * Draws the START and FINISH markers at the route endpoints.
+ *
+ * @param {Object} route - Precomputed route geometry.
+ * @param {number} time - Elapsed animation time in seconds.
+ */
+function drawStartAndFinishMarkers(route, time) {
+  drawRouteEndpointMarker(
+    route.startPoint,
+    "START",
+    "#34d399",
+    "52, 211, 153",
+    time,
+    -24
+  );
+  drawRouteEndpointMarker(
+    route.finishPoint,
+    "FINISH",
+    "#facc15",
+    "250, 204, 21",
+    time,
+    -24
+  );
+}
+
+/**
+ * Master drawing function for the switchback route, track surface,
+ * left/right boundaries, directional arrows, and START/FINISH markers.
+ *
+ * @param {Object} route - Precomputed route geometry.
+ * @param {number} time - Elapsed animation time in seconds.
+ */
+function drawSwitchbackRoute(route, time) {
+  drawTrackSurface(route);
+  drawRouteBoundaries(route);
+  drawDirectionIndicators(route, time);
+  drawStartAndFinishMarkers(route, time);
+}
+
+/**
  * Draws the prominent game title, ornamental divider, and subtitle.
  *
  * @param {number} time - Elapsed animation time in seconds.
@@ -1180,6 +1547,7 @@ function draw() {
   drawIslandsAndCoastlines();
   drawRockyFormations(elapsedTime);
   drawNauticalChartDetails();
+  drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
   drawNavigationBuoys(elapsedTime);
   drawTitleHeader(elapsedTime);
   ctx.restore();
