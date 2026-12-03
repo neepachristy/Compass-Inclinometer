@@ -284,6 +284,11 @@ function update(deltaTime) {
       syncScreenButtons();
     }
   }
+
+  // Update the inclinometer needle while on the Route Screen
+  if (currentScreen === SCREEN_ROUTE && typeof updateInclinometer === "function") {
+    updateInclinometer(deltaTime);
+  }
 }
 
 /**
@@ -1627,6 +1632,10 @@ function drawRouteScreen() {
 
   drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
   drawCartographicDetailsOverlay(viewWidth, viewHeight);
+
+  if (typeof drawInclinometer === "function") {
+    drawInclinometer(ctx, viewWidth, viewHeight, elapsedTime);
+  }
 }
 
 /**
@@ -1722,6 +1731,10 @@ function initializeGameCanvas() {
     backToMapBtn.addEventListener("click", () => switchScreen(SCREEN_TITLE));
   }
   syncScreenButtons();
+
+  if (typeof initInclinometer === "function") {
+    initInclinometer(0);
+  }
 
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);

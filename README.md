@@ -9,11 +9,12 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── index.html   # Valid HTML5 entry point with game container and canvas
 ├── style.css    # Browser reset and layout styling for the game container and canvas
 ├── js/
-│   └── main.js  # Entry script that verifies DOM and 2D canvas context initialization
-└── README.md    # Project documentation and setup instructions
+│   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
+│   └── main.js          # Entry script, full-screen canvas, map, switchback route, and game loop
+└── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 4: Switchback Tracks and Route Boundaries)
+## Current Status (Phase 5: Inclinometer Rig and Azimuth Needle)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -27,7 +28,11 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - `drawDirectionIndicators(...)` and `drawStartAndFinishMarkers(...)` render animated travel chevrons and `START` / `FINISH` harbor medallions.
 - Retains all Phase 3 nautical map environment features (ocean depth shading, organic islands, shallow-water reefs, rocky formations, chart grid/soundings, compass rose, and buoys).
 
-No player, inclinometer, plumb-bob, load movement, physics, collisions, storms, or scoring are implemented yet.
+- Inclinometer Rig & Azimuth Needle (`js/inclinometer.js`), displayed exclusively on the Route Screen in the upper-right HUD area:
+  - Circular dark-navy instrument with gold outer bezel, calibration arc bands, `-60°` to `+60°` degree markings, `0°` reference, and `PORT`/`STBD` indicators.
+  - Smoothly rotating azimuth needle with central pivot, digital degree readout pill, and visual feedback states (`STABLE` turquoise `< 18°`, `CAUTION` amber `18°–36°`, `CRITICAL` red `>= 36°`).
+
+No plumb-bob, balance physics, player/load movement, collision detection, storms, or scoring are implemented yet.
 
 ## How to Run
 
