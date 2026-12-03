@@ -27,13 +27,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  height: 100%;
   padding: 16px;
 }
 
 #game-canvas {
   display: block;
-  max-width: 100%;
-  height: auto;
   border: 1px solid #30363d;
   background-color: #0d1117;
 }

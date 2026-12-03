@@ -13,18 +13,19 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md    # Project documentation and setup instructions
 ```
 
-## Phase 1 Status
+## Phase 2 Status
 
-Phase 1 (Project Setup and Initialization) is complete:
-- Valid HTML5 document (`index.html`) with `#game-container` and `#game-canvas` (`800x600`).
-- Stylesheet (`style.css`) connected with default margin/padding reset and centered layout.
-- JavaScript (`js/main.js`) connected via `defer` and verifying `#game-canvas` and its 2D context.
+Phase 2 (Canvas and Game Loop) is complete:
+- Responsive `800x600` (4:3) logical canvas in `js/main.js` that resizes with the browser window while preserving aspect ratio and scaling for `devicePixelRatio`.
+- Continuous `requestAnimationFrame` game loop with `deltaTime` calculation and separate `update(deltaTime)` and `draw()` functions.
+- Canvas cleared every frame, rendering a dark background and the temporary label `Azimuth Needle Inclinometer – Game Initializing`.
 
-No gameplay mechanics, background rendering, player, inclinometer, physics, or levels are implemented yet.
+No player, enemies, movement, physics, collisions, levels, scoring, or hazards are implemented yet.
 
 ## How to Run
 
 1. Open `index.html` directly in any modern web browser, **or**
 2. Serve the project directory with a local static server (for example, `python -m http.server 8000` or VS Code Live Server) and visit `http://localhost:8000`.
-3. Open the browser Developer Tools Console (`F12` -> Console) to confirm the initialization message:
-   `Azimuth Needle Inclinometer initialized: canvas (800x600) and 2D context ready.`
+3. Confirm the canvas displays `"Azimuth Needle Inclinometer – Game Initializing"` centered on a dark background and resizes smoothly when the window is resized.
+4. Open the browser Developer Tools Console (`F12` -> Console) to confirm:
+   `Azimuth Needle Inclinometer initialized: logical canvas (800x600) and game loop started.`
