@@ -249,6 +249,9 @@ function switchScreen(nextScreen) {
   if (nextScreen === currentScreen && transitionPhase === "idle") {
     return;
   }
+  if (typeof resetControlInputs === "function") {
+    resetControlInputs();
+  }
   targetScreen = nextScreen;
   transitionPhase = "fadeOut";
   syncScreenButtons();
@@ -285,10 +288,13 @@ function update(deltaTime) {
     }
   }
 
-  // Update player controls, inclinometer needle, and plumb-bob balance rig on Route Screen
+  // Update player controls, load movement, inclinometer, and balance rig on Route Screen
   if (currentScreen === SCREEN_ROUTE) {
     if (typeof updateControls === "function") {
       updateControls(deltaTime);
+    }
+    if (transitionPhase === "idle" && typeof updateLoad === "function") {
+      updateLoad(deltaTime, ROUTE_GEOMETRY);
     }
     if (typeof updateInclinometer === "function") {
       updateInclinometer(deltaTime);
@@ -1636,6 +1642,9 @@ function drawRouteScreen() {
   ctx.save();
   ctx.translate(safeOffsetX, safeOffsetY);
   drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
+  if (typeof drawLoad === "function" && typeof loadState !== "undefined") {
+    drawLoad(ctx, loadState, elapsedTime);
+  }
   ctx.restore();
 
   drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
@@ -1646,6 +1655,9 @@ function drawRouteScreen() {
   }
   if (typeof drawBalanceStatusHUD === "function") {
     drawBalanceStatusHUD(ctx, viewWidth, viewHeight, elapsedTime);
+  }
+  if (typeof drawLoadStatusHUD === "function" && typeof loadState !== "undefined") {
+    drawLoadStatusHUD(ctx, viewWidth, viewHeight, loadState);
   }
 }
 
@@ -1748,6 +1760,9 @@ function initializeGameCanvas() {
   }
   if (typeof initBalanceSystem === "function") {
     initBalanceSystem(0);
+  }
+  if (typeof initLoad === "function") {
+    initLoad(ROUTE_GEOMETRY);
   }
   if (typeof initControls === "function") {
     initControls();

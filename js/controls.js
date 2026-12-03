@@ -12,6 +12,8 @@ const controlState = {
   activeKeys: new Set(),
   increaseHeld: false,
   decreaseHeld: false,
+  forwardHeld: false,
+  backwardHeld: false,
   isDragging: false,
   dragTarget: null, // "inclinometer" | "balance" | null
   isHoveringControl: false,
@@ -42,6 +44,12 @@ function getInclinationKeyAction(event) {
   if (event.key === "ArrowDown" || event.key === "a" || event.key === "A") {
     return "decrease";
   }
+  if (event.key === "w" || event.key === "W") {
+    return "forward";
+  }
+  if (event.key === "s" || event.key === "S") {
+    return "backward";
+  }
   return null;
 }
 
@@ -51,15 +59,23 @@ function getInclinationKeyAction(event) {
 function syncHeldKeyFlags() {
   let inc = false;
   let dec = false;
+  let fwd = false;
+  let bwd = false;
   controlState.activeKeys.forEach((key) => {
     if (key === "ArrowUp" || key === "d" || key === "D") {
       inc = true;
     } else if (key === "ArrowDown" || key === "a" || key === "A") {
       dec = true;
+    } else if (key === "w" || key === "W") {
+      fwd = true;
+    } else if (key === "s" || key === "S") {
+      bwd = true;
     }
   });
   controlState.increaseHeld = inc;
   controlState.decreaseHeld = dec;
+  controlState.forwardHeld = fwd;
+  controlState.backwardHeld = bwd;
 }
 
 /**
@@ -69,6 +85,8 @@ function resetControlInputs() {
   controlState.activeKeys.clear();
   controlState.increaseHeld = false;
   controlState.decreaseHeld = false;
+  controlState.forwardHeld = false;
+  controlState.backwardHeld = false;
   controlState.isDragging = false;
   controlState.dragTarget = null;
   controlState.isHoveringControl = false;
