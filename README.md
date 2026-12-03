@@ -10,12 +10,14 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── style.css    # Browser reset and layout styling for the game container and canvas
 ├── js/
 │   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
+│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S) and mouse drag input handling
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
+│   ├── load.js          # Cargo load object, spline path following, acceleration/deceleration, and HUD
 │   └── main.js          # Entry script, full-screen canvas, map, switchback route, and game loop
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 6: Plumb-Bob and Balance Calculations)
+## Current Status (Phase 8: Load Movement and Path Following)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -37,7 +39,16 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - Nautical plumb-bob rig with suspension point, string, and weighted brass/turquoise bob responding smoothly to `balanceState.inclinationAngle` (kept separate from `azimuthHeading`).
   - Trigonometric displacement (`horizontalDisplacement`, `verticalDisplacement`, `verticalRise`), stability percentage (`0%`–`100%`), and balance status (`STABLE` turquoise, `CAUTION` amber, `UNSTABLE` red).
 
-Keyboard and mouse controls are implemented for adjusting the inclinometer's inclination. Player/load movement, collision detection, friction mechanics, declination storms, and scoring are planned for upcoming phases.
+- Keyboard & Mouse Controls (`js/controls.js`):
+  - `ArrowUp` / `D`: Increase rig inclination; `ArrowDown` / `A`: Decrease rig inclination.
+  - Mouse click-and-drag on the Inclinometer dial or Plumb-Bob HUD panel to adjust inclination smoothly.
+  - `W` / `S`: Move cargo load forward / backward along the switchback route.
+- Load Movement & Path Following (`js/load.js`), active on the Route Screen:
+  - Top-down nautical cargo vessel initialized at the route `START` point and aligned to the route tangent along `ROUTE_GEOMETRY.centerline`.
+  - Smooth `deltaTime` acceleration and deceleration, strictly clamped between `START` and `FINISH`.
+  - Top-center `CARGO` status pill (`MOVING` / `STOPPED`, direction, and route progress `%`) plus bottom controls legend.
+
+No collision detection, tipping/load failure, friction mechanics, storms, scoring, timers, or level progression are implemented yet.
 
 ## How to Run
 
