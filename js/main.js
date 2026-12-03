@@ -285,8 +285,11 @@ function update(deltaTime) {
     }
   }
 
-  // Update the inclinometer needle and plumb-bob balance rig while on the Route Screen
+  // Update player controls, inclinometer needle, and plumb-bob balance rig on Route Screen
   if (currentScreen === SCREEN_ROUTE) {
+    if (typeof updateControls === "function") {
+      updateControls(deltaTime);
+    }
     if (typeof updateInclinometer === "function") {
       updateInclinometer(deltaTime);
     }
@@ -1745,6 +1748,9 @@ function initializeGameCanvas() {
   }
   if (typeof initBalanceSystem === "function") {
     initBalanceSystem(0);
+  }
+  if (typeof initControls === "function") {
+    initControls();
   }
 
   resizeCanvas();
