@@ -9,12 +9,13 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── index.html   # Valid HTML5 entry point with game container and canvas
 ├── style.css    # Browser reset and layout styling for the game container and canvas
 ├── js/
+│   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
 │   └── main.js          # Entry script, full-screen canvas, map, switchback route, and game loop
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 5: Inclinometer Rig and Azimuth Needle)
+## Current Status (Phase 6: Plumb-Bob and Balance Calculations)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -32,7 +33,11 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - Circular dark-navy instrument with gold outer bezel, calibration arc bands, `-60°` to `+60°` degree markings, `0°` reference, and `PORT`/`STBD` indicators.
   - Smoothly rotating azimuth needle with central pivot, digital degree readout pill, and visual feedback states (`STABLE` turquoise `< 18°`, `CAUTION` amber `18°–36°`, `CRITICAL` red `>= 36°`).
 
-No plumb-bob, balance physics, player/load movement, collision detection, storms, or scoring are implemented yet.
+- Plumb-Bob & Balance Calculations (`js/balance.js`), displayed on the Route Screen below **BACK TO MAP**:
+  - Nautical plumb-bob rig with suspension point, string, and weighted brass/turquoise bob responding smoothly to `balanceState.inclinationAngle` (kept separate from `azimuthHeading`).
+  - Trigonometric displacement (`horizontalDisplacement`, `verticalDisplacement`, `verticalRise`), stability percentage (`0%`–`100%`), and balance status (`STABLE` turquoise, `CAUTION` amber, `UNSTABLE` red).
+
+No player/load movement, keyboard/mouse gameplay controls, collision detection, friction mechanics, storms, or scoring are implemented yet.
 
 ## How to Run
 

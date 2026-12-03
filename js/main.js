@@ -285,9 +285,14 @@ function update(deltaTime) {
     }
   }
 
-  // Update the inclinometer needle while on the Route Screen
-  if (currentScreen === SCREEN_ROUTE && typeof updateInclinometer === "function") {
-    updateInclinometer(deltaTime);
+  // Update the inclinometer needle and plumb-bob balance rig while on the Route Screen
+  if (currentScreen === SCREEN_ROUTE) {
+    if (typeof updateInclinometer === "function") {
+      updateInclinometer(deltaTime);
+    }
+    if (typeof updateBalanceSystem === "function") {
+      updateBalanceSystem(deltaTime);
+    }
   }
 }
 
@@ -1636,6 +1641,9 @@ function drawRouteScreen() {
   if (typeof drawInclinometer === "function") {
     drawInclinometer(ctx, viewWidth, viewHeight, elapsedTime);
   }
+  if (typeof drawBalanceStatusHUD === "function") {
+    drawBalanceStatusHUD(ctx, viewWidth, viewHeight, elapsedTime);
+  }
 }
 
 /**
@@ -1734,6 +1742,9 @@ function initializeGameCanvas() {
 
   if (typeof initInclinometer === "function") {
     initInclinometer(0);
+  }
+  if (typeof initBalanceSystem === "function") {
+    initBalanceSystem(0);
   }
 
   resizeCanvas();

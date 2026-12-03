@@ -283,3 +283,133 @@ function drawPlumbBob(ctx, pivotX, pivotY, state, colors) {
   ctx.restore();
   ctx.restore();
 }
+
+/**
+ * Draws the Plumb-Bob & Balance Status HUD panel on the Route Screen.
+ * Positioned in the upper-left HUD area below BACK TO MAP without covering the route.
+ *
+ * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @param {number} time - Elapsed animation time in seconds.
+ */
+function drawBalanceStatusHUD(ctx, viewWidth, viewHeight, time) {
+  const colors = getBalanceVisualColors(balanceState.balanceStatus);
+  const compact = viewWidth < 680 || viewHeight < 480;
+  const panelX = compact ? 16 : 22;
+  const panelY = compact ? 64 : 74;
+  const panelW = compact ? 176 : 196;
+  const panelH = compact ? 84 : 92;
+
+  ctx.save();
+
+  // Subtle pulse on UNSTABLE border
+  const pulse =
+    balanceState.balanceStatus === "UNSTABLE"
+      ? 0.65 + 0.35 * Math.sin(time * 7.0)
+      : 0.75;
+
+  // Dark navy instrument housing
+  ctx.shadowColor = "rgba(2, 6, 18, 0.75)";
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = "rgba(5, 17, 36, 0.9)";
+  ctx.strokeStyle = `rgba(${colors.glowRgb}, ${pulse.toFixed(3)})`;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 8);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.stroke();
+
+  // Inner gold trim hairline
+  ctx.strokeStyle = "rgba(212, 175, 55, 0.28)";
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.roundRect(panelX + 3, panelY + 3, panelW - 6, panelH - 6, 6);
+  ctx.stroke();
+
+  // Vertical divider between plumb-bob rig and balance metrics
+  const splitX = panelX + (compact ? 78 : 86);
+  ctx.strokeStyle = "rgba(125, 211, 252, 0.16)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(splitX, panelY + 8);
+  ctx.lineTo(splitX, panelY + panelH - 8);
+  ctx.stroke();
+
+  // Left side: Plumb-Bob visualization
+  const pivotX = panelX + (compact ? 39 : 43);
+  const pivotY = panelY + 18;
+  drawPlumbBob(ctx, pivotX, pivotY, balanceState, colors);
+
+  // Right side: Balance Status & Calculated Readouts
+  const textX = splitX + 10;
+  const rightW = panelX + panelW - textX - 10;
+
+  // Status badge pill
+  ctx.fillStyle = `rgba(${colors.glowRgb}, 0.16)`;
+  ctx.strokeStyle = `rgba(${colors.glowRgb}, 0.75)`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(textX, panelY + 10, rightW, 18, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = colors.primary;
+  ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(balanceState.balanceStatus, textX + rightW * 0.5, panelY + 19.5);
+
+  // Inclination angle readout
+  const sign = balanceState.inclinationAngle > 0.05 ? "+" : "";
+  const inclText = `${sign}${balanceState.inclinationAngle.toFixed(1)}°`;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(186, 230, 253, 0.72)";
+  ctx.font = '600 8.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText("INCL", textX, panelY + 39);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#fef3c7";
+  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(inclText, textX + rightW, panelY + 39);
+
+  // Stability percentage + mini progress bar
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(186, 230, 253, 0.72)";
+  ctx.font = '600 8.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText("BAL", textX, panelY + 54);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = colors.primary;
+  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`${balanceState.stabilityPercent}%`, textX + rightW, panelY + 54);
+
+  // Stability bar track & fill
+  const barY = panelY + 63;
+  ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+  ctx.beginPath();
+  ctx.roundRect(textX, barY, rightW, 5, 2.5);
+  ctx.fill();
+
+  const fillW = Math.max(0, (rightW * balanceState.stabilityPercent) / 100);
+  if (fillW > 0) {
+    ctx.fillStyle = colors.primary;
+    ctx.beginPath();
+    ctx.roundRect(textX, barY, fillW, 5, 2.5);
+    ctx.fill();
+  }
+
+  // Calculated dx / dy displacement readout
+  const dxSign = balanceState.horizontalDisplacement >= 0 ? "+" : "";
+  const dispText = `dx ${dxSign}${balanceState.horizontalDisplacement.toFixed(0)}  dy ${balanceState.verticalDisplacement.toFixed(0)}`;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(148, 210, 235, 0.62)";
+  ctx.font = '500 8px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(dispText, textX, panelY + 78);
+
+  ctx.restore();
+}
