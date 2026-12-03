@@ -1,13 +1,13 @@
 /**
- * Azimuth Needle Inclinometer - Phase 3: Nautical Map Environment
- * Renders a layered deep-ocean chart with bathymetric contours, naturally shaped
- * islands, coastlines, rocky formations, shallow-water reefs, buoy markers,
- * compass rose, and title typography using the HTML5 Canvas 2D API.
+ * Azimuth Needle Inclinometer - Phase 3: Full-Window Nautical Map Environment
+ * Renders a full-viewport, HiDPI-aware ocean chart with proportional scaling,
+ * bathymetric contours, naturally shaped islands, coastlines, rocky formations,
+ * shallow-water reefs, buoy markers, compass rose, and title typography.
  */
 
-// Logical (virtual) game resolution in pixels (4:3 aspect ratio)
-const LOGICAL_WIDTH = 800;
-const LOGICAL_HEIGHT = 600;
+// Core safe-area dimensions (all primary islands, compass, and title fit inside)
+const SAFE_WIDTH = 800;
+const SAFE_HEIGHT = 600;
 
 // Maximum deltaTime (in seconds) to prevent large jumps if the tab loses focus
 const MAX_DELTA_TIME = 0.1;
@@ -17,15 +17,21 @@ let container = null;
 let canvas = null;
 let ctx = null;
 
+// Dynamic viewport state in virtual world units (updated on resize)
+let viewWidth = SAFE_WIDTH;
+let viewHeight = SAFE_HEIGHT;
+let safeOffsetX = 0;
+let safeOffsetY = 0;
+
 // Timing state for the game loop
 let lastTimestamp = null;
 let animationFrameId = null;
 let elapsedTime = 0;
 
-// Pre-initialized atmospheric particles for smooth 60fps performance
-const atmosphericMotes = createAtmosphericMotes(26);
+// Pre-initialized atmospheric particles (normalized 0..1 coordinates for full-screen coverage)
+const atmosphericMotes = createAtmosphericMotes(32);
 
-// Natural island definitions (organic control points in 800x600 logical space)
+// Natural island definitions (organic control points in SAFE_WIDTH x SAFE_HEIGHT space)
 const ISLANDS = [
   {
     name: "Emerald Atoll",
@@ -122,7 +128,8 @@ const NAVIGATION_BUOYS = [
 ];
 
 /**
- * Creates a fixed pool of subtle drifting atmospheric motes.
+ * Creates a fixed pool of subtle drifting atmospheric motes using normalized
+ * 0..1 coordinates so they distribute evenly across any screen aspect ratio.
  *
  * @param {number} count - Number of motes to generate.
  * @returns {Array<Object>} Array of mote state objects.
@@ -132,10 +139,10 @@ function createAtmosphericMotes(count) {
   for (let i = 0; i < count; i++) {
     const isGold = i % 4 === 0;
     motes.push({
-      x: (i * 97 + 43) % LOGICAL_WIDTH,
-      y: (i * 71 + 29) % LOGICAL_HEIGHT,
+      nx: ((i * 97 + 43) % 800) / 800,
+      ny: ((i * 71 + 29) % 600) / 600,
       radius: 0.9 + (i % 3) * 0.55,
-      speedY: 4 + (i % 5) * 1.8,
+      speedNormY: (4 + (i % 5) * 1.8) / 600,
       driftAmp: 6 + (i % 4) * 3,
       phase: i * 0.85,
       baseAlpha: isGold ? 0.22 : 0.16,
@@ -146,37 +153,34 @@ function createAtmosphericMotes(count) {
 }
 
 /**
- * Resizes the canvas to fit inside its container while preserving the 4:3
- * aspect ratio and scaling the backing store for sharp HiDPI rendering.
+ * Resizes the canvas to fill 100% of the browser viewport edge-to-edge while
+ * computing a uniform scale so the core nautical map never stretches or crops.
  */
 function resizeCanvas() {
   if (!container || !canvas) {
     return;
   }
 
-  const styles = window.getComputedStyle(container);
-  const horizontalPadding =
-    parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const verticalPadding =
-    parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+  const viewportWidth = Math.max(container.clientWidth || window.innerWidth, 1);
+  const viewportHeight = Math.max(container.clientHeight || window.innerHeight, 1);
 
-  const availableWidth = Math.max(container.clientWidth - horizontalPadding, 1);
-  const availableHeight = Math.max(container.clientHeight - verticalPadding, 1);
+  canvas.style.width = `${viewportWidth}px`;
+  canvas.style.height = `${viewportHeight}px`;
 
-  const scale = Math.max(
-    Math.min(availableWidth / LOGICAL_WIDTH, availableHeight / LOGICAL_HEIGHT),
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(viewportWidth * dpr);
+  canvas.height = Math.round(viewportHeight * dpr);
+
+  // Uniform scale keeps proportions exact and ensures SAFE_WIDTH x SAFE_HEIGHT fits
+  const uniformScale = Math.max(
+    Math.min(viewportWidth / SAFE_WIDTH, viewportHeight / SAFE_HEIGHT),
     0.25
   );
 
-  const displayWidth = Math.floor(LOGICAL_WIDTH * scale);
-  const displayHeight = Math.floor(LOGICAL_HEIGHT * scale);
-
-  canvas.style.width = `${displayWidth}px`;
-  canvas.style.height = `${displayHeight}px`;
-
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = Math.round(displayWidth * dpr);
-  canvas.height = Math.round(displayHeight * dpr);
+  viewWidth = viewportWidth / uniformScale;
+  viewHeight = viewportHeight / uniformScale;
+  safeOffsetX = (viewWidth - SAFE_WIDTH) * 0.5;
+  safeOffsetY = (viewHeight - SAFE_HEIGHT) * 0.5;
 }
 
 /**
@@ -189,9 +193,9 @@ function update(deltaTime) {
 
   for (let i = 0; i < atmosphericMotes.length; i++) {
     const mote = atmosphericMotes[i];
-    mote.y -= mote.speedY * deltaTime;
-    if (mote.y < -10) {
-      mote.y = LOGICAL_HEIGHT + 10;
+    mote.ny -= mote.speedNormY * deltaTime;
+    if (mote.ny < -0.02) {
+      mote.ny = 1.02;
     }
   }
 }
@@ -246,26 +250,30 @@ function scalePointsFromCenter(points, center, factor, offsetX = 0, offsetY = 0)
 }
 
 /**
- * Draws the layered deep-navy and midnight-blue ocean background with
- * submarine depth basins, soft turquoise/cyan lighting, and an edge vignette.
+ * Draws the layered deep-navy and midnight-blue ocean background across
+ * the entire full-window viewport, with submarine basins and edge vignette.
  *
  * @param {number} time - Elapsed animation time in seconds.
+ * @param {number} width - Full virtual viewport width.
+ * @param {number} height - Full virtual viewport height.
  */
-function drawOceanBackground(time) {
-  // Base vertical ocean depth gradient
-  const baseGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+function drawOceanBackground(time, width, height) {
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
   baseGrad.addColorStop(0, "#040b18");
   baseGrad.addColorStop(0.35, "#071830");
   baseGrad.addColorStop(0.7, "#0a2240");
   baseGrad.addColorStop(1, "#051124");
   ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.fillRect(0, 0, width, height);
 
-  // Deep ocean trench & basin shading for non-flat water depth
+  const centerX = width * 0.5;
+  const centerY = height * 0.5;
+
+  // Deep ocean trench & basin shading for rich depth across the full screen
   const basins = [
-    { x: 400, y: 345, r: 240, color: "rgba(14, 116, 144, 0.14)" },
-    { x: 350, y: 205, r: 170, color: "rgba(3, 10, 24, 0.32)" },
-    { x: 420, y: 495, r: 190, color: "rgba(3, 12, 28, 0.28)" },
+    { x: centerX, y: centerY + 30, r: Math.max(width, height) * 0.36, color: "rgba(14, 116, 144, 0.14)" },
+    { x: centerX - 60, y: height * 0.3, r: 220, color: "rgba(3, 10, 24, 0.32)" },
+    { x: centerX + 40, y: height * 0.82, r: 240, color: "rgba(3, 12, 28, 0.28)" },
   ];
   for (let i = 0; i < basins.length; i++) {
     const b = basins[i];
@@ -273,71 +281,78 @@ function drawOceanBackground(time) {
     g.addColorStop(0, b.color);
     g.addColorStop(1, "rgba(4, 11, 24, 0)");
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.fillRect(0, 0, width, height);
   }
 
-  // Soft pulsing turquoise/cyan ambient glow in the central sea channel
+  // Soft pulsing turquoise/cyan ambient glow behind the central sea channel
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.7);
   const centerGlow = ctx.createRadialGradient(
-    LOGICAL_WIDTH * 0.5,
-    LOGICAL_HEIGHT * 0.57,
+    centerX,
+    safeOffsetY + SAFE_HEIGHT * 0.57,
     20,
-    LOGICAL_WIDTH * 0.5,
-    LOGICAL_HEIGHT * 0.57,
-    310
+    centerX,
+    safeOffsetY + SAFE_HEIGHT * 0.57,
+    340
   );
   centerGlow.addColorStop(0, `rgba(34, 211, 238, ${0.11 + pulse * 0.035})`);
   centerGlow.addColorStop(0.5, `rgba(20, 184, 166, ${0.06 + pulse * 0.02})`);
   centerGlow.addColorStop(1, "rgba(4, 11, 24, 0)");
   ctx.fillStyle = centerGlow;
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.fillRect(0, 0, width, height);
 
-  // Subtle edge vignette to frame the nautical chart
+  // Subtle edge vignette across the full viewport
+  const outerR = Math.hypot(width, height) * 0.58;
   const vignette = ctx.createRadialGradient(
-    LOGICAL_WIDTH * 0.5,
-    LOGICAL_HEIGHT * 0.5,
-    230,
-    LOGICAL_WIDTH * 0.5,
-    LOGICAL_HEIGHT * 0.5,
-    510
+    centerX,
+    centerY,
+    Math.min(width, height) * 0.32,
+    centerX,
+    centerY,
+    outerR
   );
   vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vignette.addColorStop(1, "rgba(2, 6, 14, 0.52)");
+  vignette.addColorStop(1, "rgba(2, 6, 14, 0.5)");
   ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.fillRect(0, 0, width, height);
 }
 
 /**
- * Draws a faint nautical latitude/longitude grid with intersection crosshairs,
- * radiating rhumb lines, and subtle coordinate markings.
+ * Draws the nautical latitude/longitude grid, intersection crosshairs,
+ * radiating rhumb lines, and coordinate markings across the full viewport.
+ *
+ * @param {number} width - Full virtual viewport width.
+ * @param {number} height - Full virtual viewport height.
+ * @param {number} offsetX - Horizontal safe-area offset.
+ * @param {number} offsetY - Vertical safe-area offset.
  */
-function drawCartographyGrid() {
+function drawCartographyGrid(width, height, offsetX, offsetY) {
   const stepX = 80;
   const stepY = 75;
-  const margin = 24;
+  const startX = ((offsetX % stepX) + stepX) % stepX;
+  const startY = ((offsetY % stepY) + stepY) % stepY;
 
   ctx.save();
   ctx.strokeStyle = "rgba(125, 211, 252, 0.065)";
   ctx.lineWidth = 1;
 
-  for (let x = stepX; x < LOGICAL_WIDTH; x += stepX) {
+  for (let x = startX; x < width; x += stepX) {
     ctx.beginPath();
-    ctx.moveTo(x, margin);
-    ctx.lineTo(x, LOGICAL_HEIGHT - margin);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
     ctx.stroke();
   }
 
-  for (let y = stepY; y < LOGICAL_HEIGHT; y += stepY) {
+  for (let y = startY; y < height; y += stepY) {
     ctx.beginPath();
-    ctx.moveTo(margin, y);
-    ctx.lineTo(LOGICAL_WIDTH - margin, y);
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
     ctx.stroke();
   }
 
   // Cartographic crosshairs at grid intersections
   ctx.strokeStyle = "rgba(186, 230, 253, 0.14)";
-  for (let x = stepX; x < LOGICAL_WIDTH; x += stepX) {
-    for (let y = stepY; y < LOGICAL_HEIGHT; y += stepY) {
+  for (let x = startX; x < width; x += stepX) {
+    for (let y = startY; y < height; y += stepY) {
       ctx.beginPath();
       ctx.moveTo(x - 3, y);
       ctx.lineTo(x + 3, y);
@@ -347,57 +362,62 @@ function drawCartographyGrid() {
     }
   }
 
-  // Faint rhumb lines radiating from the compass rose center
-  const cx = LOGICAL_WIDTH * 0.5;
-  const cy = LOGICAL_HEIGHT * 0.58;
+  // Faint rhumb lines radiating from the compass rose center to viewport edges
+  const cx = offsetX + SAFE_WIDTH * 0.5;
+  const cy = offsetY + SAFE_HEIGHT * 0.58;
+  const maxRay = Math.hypot(width, height);
   ctx.strokeStyle = "rgba(212, 175, 55, 0.05)";
   ctx.setLineDash([4, 8]);
   for (let i = 0; i < 16; i++) {
     const angle = (i * Math.PI) / 8;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(angle) * 55, cy + Math.sin(angle) * 55);
-    ctx.lineTo(cx + Math.cos(angle) * 520, cy + Math.sin(angle) * 520);
+    ctx.lineTo(cx + Math.cos(angle) * maxRay, cy + Math.sin(angle) * maxRay);
     ctx.stroke();
   }
   ctx.setLineDash([]);
 
-  // Latitude & longitude coordinate labels along inner chart edges
+  // Latitude & longitude coordinate labels along the viewport edges
   ctx.fillStyle = "rgba(148, 210, 235, 0.36)";
   ctx.font = '500 9px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const latLabels = ["45\u00B0N", "30\u00B0N", "15\u00B0N", "00\u00B0", "15\u00B0S", "30\u00B0S"];
-  for (let i = 0; i < latLabels.length; i++) {
-    const y = stepY * (i + 1);
-    if (y < LOGICAL_HEIGHT - 36) {
-      ctx.fillText(latLabels[i], 28, y - 8);
+  const latLabels = ["60\u00B0N", "45\u00B0N", "30\u00B0N", "15\u00B0N", "00\u00B0", "15\u00B0S", "30\u00B0S", "45\u00B0S"];
+  let latIdx = 0;
+  for (let y = startY; y < height - 24 && latIdx < latLabels.length; y += stepY) {
+    if (y > 24) {
+      ctx.fillText(latLabels[latIdx], 12, y - 8);
     }
+    latIdx++;
   }
 
   ctx.textAlign = "center";
-  const lonLabels = ["120\u00B0W", "090\u00B0W", "060\u00B0W", "030\u00B0W", "000\u00B0", "030\u00B0E"];
-  for (let i = 0; i < lonLabels.length; i++) {
-    const x = stepX * (i + 2);
-    if (x < LOGICAL_WIDTH - 48) {
-      ctx.fillText(lonLabels[i], x, LOGICAL_HEIGHT - 30);
+  const lonLabels = ["150\u00B0W", "120\u00B0W", "090\u00B0W", "060\u00B0W", "030\u00B0W", "000\u00B0", "030\u00B0E", "060\u00B0E", "090\u00B0E"];
+  let lonIdx = 0;
+  for (let x = startX; x < width - 32 && lonIdx < lonLabels.length; x += stepX) {
+    if (x > 40) {
+      ctx.fillText(lonLabels[lonIdx], x, height - 14);
     }
+    lonIdx++;
   }
 
   ctx.restore();
 }
 
 /**
- * Draws organic bathymetric depth contour lines across the ocean basins.
+ * Draws organic bathymetric depth contour lines spanning the full ocean width.
  *
  * @param {number} time - Elapsed animation time in seconds.
+ * @param {number} width - Full virtual viewport width.
+ * @param {number} offsetY - Vertical safe-area offset.
  */
-function drawContourLines(time) {
+function drawContourLines(time, width, offsetY) {
   ctx.save();
   const contourSets = [
-    { baseY: 195, amp1: 16, amp2: 8, freq: 0.0085, color: "rgba(56, 189, 248, 0.075)", phase: 0 },
-    { baseY: 225, amp1: 20, amp2: 10, freq: 0.0078, color: "rgba(45, 212, 191, 0.06)", phase: 0.9 },
-    { baseY: 365, amp1: 18, amp2: 9, freq: 0.0088, color: "rgba(45, 212, 191, 0.065)", phase: 2.1 },
-    { baseY: 400, amp1: 22, amp2: 11, freq: 0.008, color: "rgba(56, 189, 248, 0.06)", phase: 2.9 },
+    { baseY: offsetY + 195, amp1: 16, amp2: 8, freq: 0.0085, color: "rgba(56, 189, 248, 0.075)", phase: 0 },
+    { baseY: offsetY + 225, amp1: 20, amp2: 10, freq: 0.0078, color: "rgba(45, 212, 191, 0.06)", phase: 0.9 },
+    { baseY: offsetY + 365, amp1: 18, amp2: 9, freq: 0.0088, color: "rgba(45, 212, 191, 0.065)", phase: 2.1 },
+    { baseY: offsetY + 400, amp1: 22, amp2: 11, freq: 0.008, color: "rgba(56, 189, 248, 0.06)", phase: 2.9 },
   ];
 
   ctx.lineWidth = 1;
@@ -405,12 +425,12 @@ function drawContourLines(time) {
     const set = contourSets[c];
     ctx.strokeStyle = set.color;
     ctx.beginPath();
-    for (let x = 22; x <= LOGICAL_WIDTH - 22; x += 12) {
+    for (let x = 0; x <= width; x += 14) {
       const y =
         set.baseY +
         Math.sin(x * set.freq + set.phase + time * 0.1) * set.amp1 +
         Math.cos(x * set.freq * 1.9 - set.phase) * set.amp2;
-      if (x === 22) {
+      if (x === 0) {
         ctx.moveTo(x, y);
       } else {
         ctx.lineTo(x, y);
@@ -422,15 +442,17 @@ function drawContourLines(time) {
 }
 
 /**
- * Draws subtle animated ocean surface wave lines and shimmering ripples.
+ * Draws subtle animated ocean surface wave ribbons across the full viewport width.
  *
  * @param {number} time - Elapsed animation time in seconds.
+ * @param {number} width - Full virtual viewport width.
+ * @param {number} height - Full virtual viewport height.
  */
-function drawOceanWaves(time) {
+function drawOceanWaves(time, width, height) {
   ctx.save();
   const waves = [
     {
-      y: 486,
+      y: height - 114,
       amp: 7,
       wavelength: 0.015,
       speed: 0.75,
@@ -438,7 +460,7 @@ function drawOceanWaves(time) {
       crest: "rgba(103, 232, 249, 0.11)",
     },
     {
-      y: 522,
+      y: height - 78,
       amp: 9,
       wavelength: 0.012,
       speed: -0.55,
@@ -446,7 +468,7 @@ function drawOceanWaves(time) {
       crest: "rgba(56, 189, 248, 0.12)",
     },
     {
-      y: 554,
+      y: height - 46,
       amp: 6,
       wavelength: 0.018,
       speed: 0.9,
@@ -459,21 +481,21 @@ function drawOceanWaves(time) {
     const wave = waves[w];
 
     ctx.beginPath();
-    ctx.moveTo(0, LOGICAL_HEIGHT);
-    for (let x = 0; x <= LOGICAL_WIDTH; x += 10) {
+    ctx.moveTo(0, height);
+    for (let x = 0; x <= width; x += 12) {
       const y =
         wave.y +
         Math.sin(x * wave.wavelength + time * wave.speed) * wave.amp +
         Math.cos(x * wave.wavelength * 0.5 - time * wave.speed * 0.6) * (wave.amp * 0.4);
       ctx.lineTo(x, y);
     }
-    ctx.lineTo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.lineTo(width, height);
     ctx.closePath();
     ctx.fillStyle = wave.fill;
     ctx.fill();
 
     ctx.beginPath();
-    for (let x = 0; x <= LOGICAL_WIDTH; x += 10) {
+    for (let x = 0; x <= width; x += 12) {
       const y =
         wave.y +
         Math.sin(x * wave.wavelength + time * wave.speed) * wave.amp +
@@ -493,10 +515,10 @@ function drawOceanWaves(time) {
   ctx.strokeStyle = "rgba(125, 211, 252, 0.12)";
   ctx.lineWidth = 1;
   const ripplePositions = [
-    { x: 325, y: 235 },
-    { x: 472, y: 255 },
-    { x: 312, y: 455 },
-    { x: 486, y: 428 },
+    { x: safeOffsetX + 325, y: safeOffsetY + 235 },
+    { x: safeOffsetX + 472, y: safeOffsetY + 255 },
+    { x: safeOffsetX + 312, y: safeOffsetY + 455 },
+    { x: safeOffsetX + 486, y: safeOffsetY + 428 },
   ];
   for (let i = 0; i < ripplePositions.length; i++) {
     const rp = ripplePositions[i];
@@ -522,7 +544,6 @@ function drawShallowWaterRegions(time) {
     const island = ISLANDS[i];
     const surfPulse = Math.sin(time * 1.3 + i * 1.1) * 0.025;
 
-    // Outer turquoise shelf
     const outerShoal = scalePointsFromCenter(island.points, island.centroid, 1.34 + surfPulse);
     traceSmoothClosedPath(outerShoal);
     ctx.fillStyle = "rgba(20, 184, 166, 0.11)";
@@ -533,13 +554,11 @@ function drawShallowWaterRegions(time) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Inner bright cyan-teal lagoon ring
     const innerShoal = scalePointsFromCenter(island.points, island.centroid, 1.16 + surfPulse * 0.6);
     traceSmoothClosedPath(innerShoal);
     ctx.fillStyle = "rgba(34, 211, 238, 0.13)";
     ctx.fill();
 
-    // Soft animated shoreline surf highlight
     const surfRing = scalePointsFromCenter(island.points, island.centroid, 1.05 + surfPulse * 0.35);
     traceSmoothClosedPath(surfRing);
     ctx.strokeStyle = "rgba(186, 230, 253, 0.28)";
@@ -558,13 +577,11 @@ function drawShallowWaterRegions(time) {
 function drawIsland(island) {
   ctx.save();
 
-  // Subtle drop shadow onto the shallow seabed
   ctx.shadowColor = "rgba(2, 6, 18, 0.55)";
   ctx.shadowBlur = 10;
   ctx.shadowOffsetX = 3;
   ctx.shadowOffsetY = 4;
 
-  // Sandy beach coastline
   traceSmoothClosedPath(island.points);
   const sandGrad = ctx.createLinearGradient(
     island.centroid.x - 50,
@@ -578,18 +595,15 @@ function drawIsland(island) {
   ctx.fillStyle = sandGrad;
   ctx.fill();
 
-  // Clear shadow for interior elevation layers
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 0;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
 
-  // Shoreline edge definition
   ctx.strokeStyle = "rgba(245, 222, 179, 0.55)";
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Coastal vegetation / lower terrain tier
   const midTier = scalePointsFromCenter(island.points, island.centroid, 0.84);
   traceSmoothClosedPath(midTier);
   const landGrad = ctx.createLinearGradient(
@@ -604,7 +618,6 @@ function drawIsland(island) {
   ctx.fillStyle = landGrad;
   ctx.fill();
 
-  // Upper highland elevation plateau
   const highTier = scalePointsFromCenter(
     island.points,
     island.centroid,
@@ -619,7 +632,6 @@ function drawIsland(island) {
   ctx.lineWidth = 0.8;
   ctx.stroke();
 
-  // Peak ridge contour
   const peakTier = scalePointsFromCenter(
     island.points,
     island.centroid,
@@ -631,7 +643,6 @@ function drawIsland(island) {
   ctx.fillStyle = "rgba(134, 198, 165, 0.38)";
   ctx.fill();
 
-  // Cartographic island name annotation
   if (island.labelPos) {
     ctx.fillStyle = "rgba(226, 232, 240, 0.52)";
     ctx.font = 'italic 500 9.5px Georgia, "Times New Roman", serif';
@@ -664,7 +675,6 @@ function drawRockyFormations(time) {
     const s = rock.scale;
     const surfRadius = (16 + Math.sin(time * 1.5 + rock.phase) * 1.5) * s;
 
-    // Shallow reef tint & animated surf ring
     ctx.fillStyle = "rgba(34, 211, 238, 0.12)";
     ctx.beginPath();
     ctx.arc(rock.x, rock.y, surfRadius * 1.3, 0, Math.PI * 2);
@@ -676,7 +686,6 @@ function drawRockyFormations(time) {
     ctx.arc(rock.x, rock.y, surfRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Main rock crag
     ctx.fillStyle = "#3f4c5c";
     ctx.beginPath();
     ctx.moveTo(rock.x - 9 * s, rock.y + 4 * s);
@@ -687,7 +696,6 @@ function drawRockyFormations(time) {
     ctx.closePath();
     ctx.fill();
 
-    // Lit upper-left rock facet
     ctx.fillStyle = "#6b7c93";
     ctx.beginPath();
     ctx.moveTo(rock.x - 9 * s, rock.y + 4 * s);
@@ -697,7 +705,6 @@ function drawRockyFormations(time) {
     ctx.closePath();
     ctx.fill();
 
-    // Small companion rock
     ctx.fillStyle = "#4b5a6d";
     ctx.beginPath();
     ctx.moveTo(rock.x + 9 * s, rock.y + 6 * s);
@@ -715,7 +722,6 @@ function drawRockyFormations(time) {
 function drawNauticalChartDetails() {
   ctx.save();
 
-  // Sounding depth labels (in meters)
   const soundings = [
     { x: 248, y: 245, depth: "18m" },
     { x: 334, y: 192, depth: "145m" },
@@ -735,13 +741,11 @@ function drawNauticalChartDetails() {
     ctx.fillText(soundings[i].depth, soundings[i].x, soundings[i].y);
   }
 
-  // Subtle cartographic sea-region annotations
   ctx.fillStyle = "rgba(186, 230, 253, 0.24)";
   ctx.font = 'italic 500 10px Georgia, "Times New Roman", serif';
   ctx.fillText("NORTHERN BASIN", 400, 166);
   ctx.fillText("ABYSSAL CHANNEL", 400, 526);
 
-  // Small shoal-hazard "+" symbols near rocky reefs
   ctx.strokeStyle = "rgba(245, 208, 97, 0.35)";
   ctx.lineWidth = 1;
   const markers = [
@@ -775,7 +779,6 @@ function drawNavigationBuoys(time) {
     const bx = buoy.x;
     const by = buoy.y + bobY;
 
-    // Soft pulsing beacon halo
     const halo = ctx.createRadialGradient(bx, by - 4, 1, bx, by - 4, 13 + pulse * 4);
     halo.addColorStop(0, `rgba(${buoy.glow}, ${0.35 + pulse * 0.2})`);
     halo.addColorStop(1, `rgba(${buoy.glow}, 0)`);
@@ -784,14 +787,12 @@ function drawNavigationBuoys(time) {
     ctx.arc(bx, by - 4, 17, 0, Math.PI * 2);
     ctx.fill();
 
-    // Waterline ripple ring
     ctx.strokeStyle = "rgba(186, 230, 253, 0.26)";
     ctx.lineWidth = 0.9;
     ctx.beginPath();
     ctx.ellipse(bx, buoy.y + 3, 6.5, 2.5, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Buoy body
     ctx.fillStyle = "#1e293b";
     ctx.beginPath();
     ctx.moveTo(bx - 4, buoy.y + 2);
@@ -801,13 +802,11 @@ function drawNavigationBuoys(time) {
     ctx.closePath();
     ctx.fill();
 
-    // Beacon light cap
     ctx.fillStyle = buoy.color;
     ctx.beginPath();
     ctx.arc(bx, by - 6, 2.3, 0, Math.PI * 2);
     ctx.fill();
 
-    // Small chart buoy label
     ctx.fillStyle = "rgba(226, 232, 240, 0.42)";
     ctx.font = '500 8px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "center";
@@ -818,21 +817,24 @@ function drawNavigationBuoys(time) {
 }
 
 /**
- * Draws gentle drifting cyan and gold atmospheric motes.
+ * Draws gentle drifting cyan and gold atmospheric motes across the full viewport.
  *
  * @param {number} time - Elapsed animation time in seconds.
+ * @param {number} width - Full virtual viewport width.
+ * @param {number} height - Full virtual viewport height.
  */
-function drawAtmosphericMotes(time) {
+function drawAtmosphericMotes(time, width, height) {
   ctx.save();
   for (let i = 0; i < atmosphericMotes.length; i++) {
     const mote = atmosphericMotes[i];
-    const xOffset = Math.sin(time * 0.6 + mote.phase) * mote.driftAmp;
+    const x = mote.nx * width + Math.sin(time * 0.6 + mote.phase) * mote.driftAmp;
+    const y = mote.ny * height;
     const twinkle = 0.65 + 0.35 * Math.sin(time * 1.4 + mote.phase);
     const alpha = mote.baseAlpha * twinkle;
 
     ctx.fillStyle = `rgba(${mote.color}, ${alpha.toFixed(3)})`;
     ctx.beginPath();
-    ctx.arc(mote.x + xOffset, mote.y, mote.radius, 0, Math.PI * 2);
+    ctx.arc(x, y, mote.radius, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -840,14 +842,6 @@ function drawAtmosphericMotes(time) {
 
 /**
  * Draws a single faceted compass star point (split light/dark gold halves).
- *
- * @param {number} cx - Center X coordinate.
- * @param {number} cy - Center Y coordinate.
- * @param {number} angle - Point direction in radians.
- * @param {number} length - Tip distance from center.
- * @param {number} halfWidth - Base half-width of the point.
- * @param {string} lightColor - Fill color for the lit facet.
- * @param {string} darkColor - Fill color for the shaded facet.
  */
 function drawCompassPoint(cx, cy, angle, length, halfWidth, lightColor, darkColor) {
   const tipX = cx + Math.cos(angle) * length;
@@ -876,16 +870,10 @@ function drawCompassPoint(cx, cy, angle, length, halfWidth, lightColor, darkColo
 
 /**
  * Draws the ornate nautical compass rose integrated into the central sea channel.
- *
- * @param {number} cx - Center X coordinate.
- * @param {number} cy - Center Y coordinate.
- * @param {number} radius - Outer radius of the compass rose.
- * @param {number} time - Elapsed animation time in seconds.
  */
 function drawCompassRose(cx, cy, radius, time) {
   ctx.save();
 
-  // Subtle outer ambient halo
   const halo = ctx.createRadialGradient(cx, cy, radius * 0.2, cx, cy, radius * 1.15);
   halo.addColorStop(0, "rgba(212, 175, 55, 0.08)");
   halo.addColorStop(0.6, "rgba(34, 211, 238, 0.05)");
@@ -895,7 +883,6 @@ function drawCompassRose(cx, cy, radius, time) {
   ctx.arc(cx, cy, radius * 1.15, 0, Math.PI * 2);
   ctx.fill();
 
-  // Concentric calibration rings
   ctx.strokeStyle = "rgba(212, 175, 55, 0.24)";
   ctx.lineWidth = 1.2;
   ctx.beginPath();
@@ -913,7 +900,6 @@ function drawCompassRose(cx, cy, radius, time) {
   ctx.arc(cx, cy, radius * 0.56, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Slowly rotating dashed outer vernier ring
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(time * 0.03);
@@ -925,7 +911,6 @@ function drawCompassRose(cx, cy, radius, time) {
   ctx.setLineDash([]);
   ctx.restore();
 
-  // 360-degree graduation ticks
   for (let deg = 0; deg < 360; deg += 5) {
     const rad = ((deg - 90) * Math.PI) / 180;
     const isMajor = deg % 30 === 0;
@@ -943,7 +928,6 @@ function drawCompassRose(cx, cy, radius, time) {
     ctx.stroke();
   }
 
-  // 8 minor secondary points
   for (let i = 0; i < 8; i++) {
     const angle = (i * Math.PI) / 4 + Math.PI / 8;
     drawCompassPoint(
@@ -957,7 +941,6 @@ function drawCompassRose(cx, cy, radius, time) {
     );
   }
 
-  // 4 intercardinal points
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4;
     drawCompassPoint(
@@ -971,7 +954,6 @@ function drawCompassRose(cx, cy, radius, time) {
     );
   }
 
-  // 4 cardinal points
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 - Math.PI / 2;
     drawCompassPoint(
@@ -985,7 +967,6 @@ function drawCompassRose(cx, cy, radius, time) {
     );
   }
 
-  // Center golden bezel hub
   ctx.beginPath();
   ctx.arc(cx, cy, radius * 0.08, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(8, 25, 47, 0.9)";
@@ -999,7 +980,6 @@ function drawCompassRose(cx, cy, radius, time) {
   ctx.fillStyle = "rgba(253, 224, 71, 0.65)";
   ctx.fill();
 
-  // Cardinal labels
   const cardinals = [
     { label: "N", angle: -Math.PI / 2 },
     { label: "E", angle: 0 },
@@ -1024,49 +1004,46 @@ function drawCompassRose(cx, cy, radius, time) {
 }
 
 /**
- * Draws the double-ruled golden cartographic border, corner ornaments,
- * and subtle nautical scale/navigation markings.
+ * Draws subtle full-viewport cartographic corner accents, scale bar,
+ * and chart projection tag without an enclosing outer box border.
+ *
+ * @param {number} width - Full virtual viewport width.
+ * @param {number} height - Full virtual viewport height.
  */
-function drawCartographicFrame() {
+function drawCartographicDetailsOverlay(width, height) {
   ctx.save();
 
-  ctx.strokeStyle = "rgba(212, 175, 55, 0.32)";
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(14, 14, LOGICAL_WIDTH - 28, LOGICAL_HEIGHT - 28);
-
-  ctx.strokeStyle = "rgba(125, 211, 252, 0.16)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(20, 20, LOGICAL_WIDTH - 40, LOGICAL_HEIGHT - 40);
-
+  // Subtle corner ornaments tucked near viewport edges
+  const pad = 16;
   const corners = [
-    [14, 14, 1, 1],
-    [LOGICAL_WIDTH - 14, 14, -1, 1],
-    [14, LOGICAL_HEIGHT - 14, 1, -1],
-    [LOGICAL_WIDTH - 14, LOGICAL_HEIGHT - 14, -1, -1],
+    [pad, pad, 1, 1],
+    [width - pad, pad, -1, 1],
+    [pad, height - pad, 1, -1],
+    [width - pad, height - pad, -1, -1],
   ];
-  ctx.strokeStyle = "rgba(245, 208, 97, 0.62)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(245, 208, 97, 0.45)";
+  ctx.lineWidth = 1.6;
   for (let i = 0; i < corners.length; i++) {
     const [x, y, dx, dy] = corners[i];
     ctx.beginPath();
-    ctx.moveTo(x, y + dy * 18);
+    ctx.moveTo(x, y + dy * 16);
     ctx.lineTo(x, y);
-    ctx.lineTo(x + dx * 18, y);
+    ctx.lineTo(x + dx * 16, y);
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(245, 208, 97, 0.55)";
+    ctx.fillStyle = "rgba(245, 208, 97, 0.45)";
     ctx.beginPath();
-    ctx.moveTo(x + dx * 9, y + dy * 5);
-    ctx.lineTo(x + dx * 13, y + dy * 9);
-    ctx.lineTo(x + dx * 9, y + dy * 13);
-    ctx.lineTo(x + dx * 5, y + dy * 9);
+    ctx.moveTo(x + dx * 8, y + dy * 4);
+    ctx.lineTo(x + dx * 12, y + dy * 8);
+    ctx.lineTo(x + dx * 8, y + dy * 12);
+    ctx.lineTo(x + dx * 4, y + dy * 8);
     ctx.closePath();
     ctx.fill();
   }
 
   // Bottom-left nautical scale bar
-  const scaleX = 34;
-  const scaleY = LOGICAL_HEIGHT - 36;
+  const scaleX = 28;
+  const scaleY = height - 26;
   ctx.strokeStyle = "rgba(212, 175, 55, 0.42)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -1086,9 +1063,10 @@ function drawCartographicFrame() {
   ctx.textBaseline = "bottom";
   ctx.fillText("0          50         100 NM", scaleX, scaleY - 6);
 
+  // Bottom-right subtle chart reference tag
   ctx.textAlign = "right";
   ctx.fillStyle = "rgba(245, 208, 97, 0.45)";
-  ctx.fillText("MERCATOR PROJECTION \u2022 CHART 01", LOGICAL_WIDTH - 34, scaleY - 2);
+  ctx.fillText("MERCATOR PROJECTION \u2022 CHART 01", width - 28, scaleY - 2);
 
   ctx.restore();
 }
@@ -1101,10 +1079,9 @@ function drawCartographicFrame() {
 function drawTitleHeader(time) {
   ctx.save();
 
-  const centerX = LOGICAL_WIDTH / 2;
+  const centerX = SAFE_WIDTH / 2;
   const titleY = 66;
 
-  // Soft backing glow behind the title for contrast
   const titleGlow = ctx.createRadialGradient(centerX, titleY + 12, 10, centerX, titleY + 12, 270);
   titleGlow.addColorStop(0, "rgba(4, 11, 24, 0.78)");
   titleGlow.addColorStop(1, "rgba(4, 11, 24, 0)");
@@ -1133,7 +1110,6 @@ function drawTitleHeader(time) {
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
-  // Ornamental golden divider line with center diamond
   const dividerY = titleY + 24;
   const lineGrad = ctx.createLinearGradient(centerX - 170, 0, centerX + 170, 0);
   lineGrad.addColorStop(0, "rgba(212, 175, 55, 0)");
@@ -1157,7 +1133,6 @@ function drawTitleHeader(time) {
   ctx.closePath();
   ctx.fill();
 
-  // Subtitle
   const subtitleY = dividerY + 19;
   ctx.font = '500 13px "Segoe UI", system-ui, -apple-system, sans-serif';
   if ("letterSpacing" in ctx) {
@@ -1174,37 +1149,44 @@ function drawTitleHeader(time) {
 }
 
 /**
- * Clears the canvas and renders all nautical map environment layers
- * in back-to-front order.
+ * Clears the canvas and renders the full-viewport ocean layers and
+ * proportionally scaled nautical map features in back-to-front order.
  */
 function draw() {
   if (!ctx || !canvas) {
     return;
   }
 
-  // Reset transform and clear the entire physical pixel buffer before drawing
+  // Reset transform and clear the entire physical pixel buffer
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Scale drawing coordinates from logical (800x600) space to physical pixels
-  const scaleX = canvas.width / LOGICAL_WIDTH;
-  const scaleY = canvas.height / LOGICAL_HEIGHT;
+  // Uniformly scale virtual world coordinates to fill the physical canvas
+  const scaleX = canvas.width / viewWidth;
+  const scaleY = canvas.height / viewHeight;
   ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
-  // Render layered nautical map environment
-  drawOceanBackground(elapsedTime);
-  drawCartographyGrid();
-  drawContourLines(elapsedTime);
-  drawOceanWaves(elapsedTime);
-  drawCompassRose(LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.58, 148, elapsedTime);
+  // 1. Full-viewport ocean, grid, bathymetric contours, and waves
+  drawOceanBackground(elapsedTime, viewWidth, viewHeight);
+  drawCartographyGrid(viewWidth, viewHeight, safeOffsetX, safeOffsetY);
+  drawContourLines(elapsedTime, viewWidth, safeOffsetY);
+  drawOceanWaves(elapsedTime, viewWidth, viewHeight);
+
+  // 2. Centered, uncropped, unstretched core nautical map elements
+  ctx.save();
+  ctx.translate(safeOffsetX, safeOffsetY);
+  drawCompassRose(SAFE_WIDTH * 0.5, SAFE_HEIGHT * 0.58, 148, elapsedTime);
   drawShallowWaterRegions(elapsedTime);
   drawIslandsAndCoastlines();
   drawRockyFormations(elapsedTime);
   drawNauticalChartDetails();
   drawNavigationBuoys(elapsedTime);
-  drawAtmosphericMotes(elapsedTime);
-  drawCartographicFrame();
   drawTitleHeader(elapsedTime);
+  ctx.restore();
+
+  // 3. Full-viewport atmospheric motes and subtle corner/scale-bar accents
+  drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
+  drawCartographicDetailsOverlay(viewWidth, viewHeight);
 }
 
 /**
@@ -1254,7 +1236,7 @@ function initializeGameCanvas() {
   window.addEventListener("resize", resizeCanvas);
 
   console.info(
-    `Azimuth Needle Inclinometer initialized: logical canvas (${LOGICAL_WIDTH}x${LOGICAL_HEIGHT}) and game loop started.`
+    `Azimuth Needle Inclinometer initialized: full-viewport canvas (${canvas.width}x${canvas.height}) and game loop started.`
   );
 
   if (animationFrameId === null) {

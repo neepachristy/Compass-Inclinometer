@@ -13,9 +13,10 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md    # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 3: Nautical Map Environment)
+## Current Status (Phase 3: Full-Window Nautical Map Environment)
 
-- Responsive `800x600` (4:3) logical canvas in `js/main.js` that resizes with the browser window while preserving aspect ratio and scaling for `devicePixelRatio`.
+- Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
+- Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
 - Continuous `requestAnimationFrame` game loop with `deltaTime` calculation and separate `update(deltaTime)` and `draw()` functions.
 - Detailed nautical map environment rendered with reusable Canvas 2D functions:
   - Layered deep-navy & midnight-blue ocean gradients with submarine basin shading, animated wave ribbons, and current ripples.
