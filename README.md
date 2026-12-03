@@ -13,18 +13,18 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md    # Project documentation and setup instructions
 ```
 
-## Current Status (Visual Design & Game Loop)
+## Current Status (Phase 3: Nautical Map Environment)
 
 - Responsive `800x600` (4:3) logical canvas in `js/main.js` that resizes with the browser window while preserving aspect ratio and scaling for `devicePixelRatio`.
 - Continuous `requestAnimationFrame` game loop with `deltaTime` calculation and separate `update(deltaTime)` and `draw()` functions.
-- Layered nautical cartography visual theme drawn with modular Canvas 2D functions:
-  - Deep navy & midnight-blue ocean gradients with soft pulsing turquoise/cyan lighting and edge vignette.
-  - Faint latitude/longitude navigation grid, rhumb lines, and organic bathymetric contour lines.
-  - Gently animated ocean wave ribbons and drifting atmospheric motes.
-  - Large golden & cyan 16-point compass rose centerpiece with 360° graduation ticks and cardinal markers.
-  - Double-ruled golden chart frame, corner ornaments, scale bar, and prominent title/subtitle (`AZIMUTH NEEDLE INCLINOMETER` — *Navigate the Waters. Master the Balance.*).
+- Detailed nautical map environment rendered with reusable Canvas 2D functions:
+  - Layered deep-navy & midnight-blue ocean gradients with submarine basin shading, animated wave ribbons, and current ripples.
+  - Naturally shaped islands (`Emerald Atoll`, `Beacon Cay`, `Saffron Shoal`, `Basalt Outcrop`, and satellite islet) with smooth organic coastlines, sandy beaches, and multi-tier terrain elevation shading.
+  - Turquoise shallow-water reef halos with gently pulsing surf rings and jagged rocky formations.
+  - Latitude/longitude grid, rhumb lines, bathymetric depth contours, sounding depth labels (`18m`–`210m`), chart annotations, and bobbing navigation buoy markers (`B-1`, `R-2`, `C-3`, `N-4`) with beacon pulses.
+  - Retained 16-point golden & cyan compass rose centerpiece, double-ruled chart frame, and title header (`AZIMUTH NEEDLE INCLINOMETER` — *Navigate the Waters. Master the Balance.*).
 
-No player, enemies, movement, physics, collisions, levels, scoring, or hazards are implemented yet.
+No player, enemies, tracks, loads, plumb-bobs, physics, collisions, storms, or gameplay mechanics are implemented yet.
 
 ## How to Run
 
