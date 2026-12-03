@@ -285,6 +285,24 @@ function drawPlumbBob(ctx, pivotX, pivotY, state, colors) {
 }
 
 /**
+ * Computes responsive layout coordinates for the Plumb-Bob & Balance HUD panel.
+ *
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @returns {{panelX: number, panelY: number, panelW: number, panelH: number, compact: boolean}}
+ */
+function getBalanceHUDLayout(viewWidth, viewHeight) {
+  const compact = viewWidth < 680 || viewHeight < 480;
+  return {
+    panelX: compact ? 16 : 22,
+    panelY: compact ? 64 : 74,
+    panelW: compact ? 176 : 196,
+    panelH: compact ? 84 : 92,
+    compact,
+  };
+}
+
+/**
  * Draws the Plumb-Bob & Balance Status HUD panel on the Route Screen.
  * Positioned in the upper-left HUD area below BACK TO MAP without covering the route.
  *
@@ -295,11 +313,10 @@ function drawPlumbBob(ctx, pivotX, pivotY, state, colors) {
  */
 function drawBalanceStatusHUD(ctx, viewWidth, viewHeight, time) {
   const colors = getBalanceVisualColors(balanceState.balanceStatus);
-  const compact = viewWidth < 680 || viewHeight < 480;
-  const panelX = compact ? 16 : 22;
-  const panelY = compact ? 64 : 74;
-  const panelW = compact ? 176 : 196;
-  const panelH = compact ? 84 : 92;
+  const { panelX, panelY, panelW, panelH, compact } = getBalanceHUDLayout(
+    viewWidth,
+    viewHeight
+  );
 
   ctx.save();
 

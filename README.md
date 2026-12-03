@@ -37,7 +37,7 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - Nautical plumb-bob rig with suspension point, string, and weighted brass/turquoise bob responding smoothly to `balanceState.inclinationAngle` (kept separate from `azimuthHeading`).
   - Trigonometric displacement (`horizontalDisplacement`, `verticalDisplacement`, `verticalRise`), stability percentage (`0%`–`100%`), and balance status (`STABLE` turquoise, `CAUTION` amber, `UNSTABLE` red).
 
-No player/load movement, keyboard/mouse gameplay controls, collision detection, friction mechanics, storms, or scoring are implemented yet.
+Keyboard and mouse controls are implemented for adjusting the inclinometer's inclination. Player/load movement, collision detection, friction mechanics, declination storms, and scoring are planned for upcoming phases.
 
 ## How to Run
 

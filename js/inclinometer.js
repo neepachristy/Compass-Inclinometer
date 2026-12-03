@@ -355,6 +355,20 @@ function drawInclinometerReadout(ctx, cx, topY, angleDeg, visualState) {
 }
 
 /**
+ * Computes responsive layout coordinates for the inclinometer dial.
+ *
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @returns {{cx: number, cy: number, radius: number}}
+ */
+function getInclinometerLayout(viewWidth, viewHeight) {
+  const radius = viewWidth < 680 || viewHeight < 480 ? 44 : 54;
+  const cx = viewWidth - radius - 26;
+  const cy = radius + 34;
+  return { cx, cy, radius };
+}
+
+/**
  * Master drawing function for the inclinometer rig on the Route Screen.
  * Positions the instrument in the upper-right HUD area without obscuring the route.
  *
@@ -364,9 +378,7 @@ function drawInclinometerReadout(ctx, cx, topY, angleDeg, visualState) {
  * @param {number} time - Elapsed animation time in seconds.
  */
 function drawInclinometer(ctx, viewWidth, viewHeight, time) {
-  const radius = viewWidth < 680 || viewHeight < 480 ? 44 : 54;
-  const cx = viewWidth - radius - 26;
-  const cy = radius + 34;
+  const { cx, cy, radius } = getInclinometerLayout(viewWidth, viewHeight);
   const visualState = getInclinometerVisualState(inclinometerState.angle);
 
   drawInclinometerDial(ctx, cx, cy, radius, visualState, time);
