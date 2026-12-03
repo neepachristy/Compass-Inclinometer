@@ -220,6 +220,10 @@ function resizeCanvas() {
   viewHeight = viewportHeight / uniformScale;
   safeOffsetX = (viewWidth - SAFE_WIDTH) * 0.5;
   safeOffsetY = (viewHeight - SAFE_HEIGHT) * 0.5;
+
+  // Keep ENTER ROUTE centered in the clear gap between subtitle (y=109) and compass (y=181)
+  const enterBtnTopPx = (safeOffsetY + 139) * uniformScale;
+  container.style.setProperty("--enter-btn-top", `${enterBtnTopPx.toFixed(1)}px`);
 }
 
 /**
