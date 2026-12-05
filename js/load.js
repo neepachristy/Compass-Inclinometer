@@ -121,26 +121,41 @@ function updateLoad(deltaTime, route) {
   const inputDir = (forward ? 1 : 0) - (backward ? 1 : 0);
   loadState.activeInput = inputDir;
 
+  // Read active friction profile (fallback to defaults if friction module is absent)
+  const friction =
+    typeof getFrictionSettings === "function"
+      ? getFrictionSettings()
+      : {
+          acceleration: LOAD_ACCELERATION,
+          brakeAcceleration: LOAD_ACCELERATION,
+          deceleration: LOAD_DECELERATION,
+        };
+
   if (inputDir !== 0) {
-    // Accelerate smoothly toward target speed in the pressed direction
+    // Use stronger brakeAcceleration when opposing existing momentum
+    const isOpposing =
+      (inputDir > 0 && loadState.speed < 0) ||
+      (inputDir < 0 && loadState.speed > 0);
+    const accelRate = isOpposing ? friction.brakeAcceleration : friction.acceleration;
     const targetSpeed = inputDir * LOAD_MAX_SPEED;
+
     if (loadState.speed < targetSpeed) {
       loadState.speed = Math.min(
         targetSpeed,
-        loadState.speed + LOAD_ACCELERATION * safeDelta
+        loadState.speed + accelRate * safeDelta
       );
     } else if (loadState.speed > targetSpeed) {
       loadState.speed = Math.max(
         targetSpeed,
-        loadState.speed - LOAD_ACCELERATION * safeDelta
+        loadState.speed - accelRate * safeDelta
       );
     }
   } else {
-    // Smoothly decelerate to a stop when keys are released
+    // Coast or stop according to the active friction mode's deceleration
     if (loadState.speed > 0) {
-      loadState.speed = Math.max(0, loadState.speed - LOAD_DECELERATION * safeDelta);
+      loadState.speed = Math.max(0, loadState.speed - friction.deceleration * safeDelta);
     } else if (loadState.speed < 0) {
-      loadState.speed = Math.min(0, loadState.speed + LOAD_DECELERATION * safeDelta);
+      loadState.speed = Math.min(0, loadState.speed + friction.deceleration * safeDelta);
     }
   }
 
@@ -321,10 +336,12 @@ function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
   ctx.save();
 
   const centerX = viewWidth * 0.5;
-  const pillW = 246;
+  const hasFrictionHUD = typeof drawFrictionHUD === "function";
+  const pillW = hasFrictionHUD ? 202 : 246;
   const pillH = 26;
-  const pillX = centerX - pillW * 0.5;
+  const pillX = hasFrictionHUD ? centerX - pillW - 6 : centerX - pillW * 0.5;
   const pillY = 18;
+  const pillCenterX = pillX + pillW * 0.5;
 
   const isMoving = state.status === "MOVING";
   const accentColor = isMoving ? "#67e8f9" : "#94a3b8";
@@ -358,19 +375,19 @@ function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
 
   ctx.textAlign = "center";
   ctx.fillStyle = accentColor;
-  ctx.fillText(`${state.status}  \u2022  ${dirTag}`, centerX + 4, pillY + pillH * 0.5);
+  ctx.fillText(`${state.status}  \u2022  ${dirTag}`, pillCenterX + 4, pillY + pillH * 0.5);
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#e2e8f0";
   ctx.fillText(`${progressPct}%`, pillX + pillW - 14, pillY + pillH * 0.5);
 
-  // Subtle bottom-center tilt controls legend
+  // Subtle bottom-center controls legend
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
   ctx.font = '500 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = "rgba(186, 230, 253, 0.58)";
   ctx.fillText(
-    "\u2191 \u2193 / A D: Tilt Rig   \u2022   Drag Instrument",
+    "\u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode   \u2022   Drag Instrument",
     centerX,
     viewHeight - 10
   );
