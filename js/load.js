@@ -184,11 +184,37 @@ function updateLoad(deltaTime, route) {
  * @param {number} time - Elapsed animation time in seconds.
  */
 function drawLoad(ctx, state, time) {
+  const hasTippingModule = typeof tippingState !== "undefined";
+  const hasCollisionModule = typeof collisionState !== "undefined";
+  const lateralOffset = hasTippingModule ? tippingState.lateralOffset : 0;
+  const tipRoll = hasTippingModule ? tippingState.tipRollAngle : 0;
+  const tipState = hasTippingModule ? tippingState.tipState : "stable";
+  const tipProgress = hasTippingModule ? tippingState.tipProgress : 0;
+  const isColliding = hasCollisionModule ? collisionState.isColliding : false;
+
+  // Apply lateral tipping drift perpendicular to travel heading
+  const nx = -Math.sin(state.rotation);
+  const ny = Math.cos(state.rotation);
+  const drawX = state.x + nx * lateralOffset;
+  const drawY = state.y + ny * lateralOffset;
+
   ctx.save();
-  ctx.translate(state.x, state.y);
-  ctx.rotate(state.rotation);
+  ctx.translate(drawX, drawY);
+  ctx.rotate(state.rotation + tipRoll * 0.45);
+  // Subtle perspective lean when tipping laterally
+  ctx.scale(1, Math.max(0.62, 1 - Math.abs(tipRoll) * 0.55));
 
   const isMoving = state.status === "MOVING";
+
+  // Subtle tipping/capsize water splash ring
+  if (tipProgress > 0.15) {
+    const splashPulse = 0.5 + 0.5 * Math.sin(time * 7);
+    ctx.strokeStyle = `rgba(248, 113, 113, ${(0.25 + tipProgress * 0.35 * splashPulse).toFixed(3)})`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 17 + tipProgress * 4, 10 + tipProgress * 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Subtle animated wake ripple when moving forward or backward
   if (isMoving) {
@@ -203,8 +229,12 @@ function drawLoad(ctx, state, time) {
   }
 
   // Drop shadow on the channel surface
-  ctx.shadowColor = "rgba(2, 6, 18, 0.7)";
-  ctx.shadowBlur = 8;
+  ctx.shadowColor = isColliding
+    ? "rgba(239, 68, 68, 0.75)"
+    : tipState === "warning"
+    ? "rgba(245, 158, 11, 0.55)"
+    : "rgba(2, 6, 18, 0.7)";
+  ctx.shadowBlur = isColliding || tipState !== "stable" ? 11 : 8;
   ctx.shadowOffsetY = 3;
 
   // Tapered top-down cargo barge hull (+X faces forward along the route)
@@ -229,8 +259,14 @@ function drawLoad(ctx, state, time) {
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
-  // Gold outer hull trim
-  ctx.strokeStyle = isMoving ? "#fde047" : "rgba(245, 208, 97, 0.85)";
+  // Hull trim color reflects collision / tipping state
+  if (isColliding || tipState === "tipping" || tipState === "tipped") {
+    ctx.strokeStyle = "#f87171";
+  } else if (tipState === "warning") {
+    ctx.strokeStyle = "#fbbf24";
+  } else {
+    ctx.strokeStyle = isMoving ? "#fde047" : "rgba(245, 208, 97, 0.85)";
+  }
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
