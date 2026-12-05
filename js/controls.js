@@ -170,6 +170,18 @@ function handleMouseDown(event) {
     return;
   }
 
+  // Handle VOYAGE COMPLETE overlay click without triggering underlying rig controls
+  if (typeof scoringState !== "undefined" && scoringState.runFinished) {
+    if (
+      typeof isPointInRouteCompletionBackButton === "function" &&
+      isPointInRouteCompletionBackButton(worldPt.x, worldPt.y, viewWidth, viewHeight) &&
+      typeof switchScreen === "function"
+    ) {
+      switchScreen(SCREEN_TITLE);
+    }
+    return;
+  }
+
   const hitTarget = hitTestInteractiveRig(worldPt.x, worldPt.y);
   if (!hitTarget) {
     return;
@@ -214,6 +226,17 @@ function handleMouseMove(event) {
     const nextAngle =
       controlState.dragStartAngle + deltaX * INCLINATION_DRAG_SENSITIVITY;
     applyPlayerInclination(nextAngle);
+    return;
+  }
+
+  // Show pointer cursor over VOYAGE COMPLETE "BACK TO MAP" text
+  if (typeof scoringState !== "undefined" && scoringState.runFinished) {
+    const overBackText =
+      typeof isPointInRouteCompletionBackButton === "function" &&
+      isPointInRouteCompletionBackButton(worldPt.x, worldPt.y, viewWidth, viewHeight);
+    controlState.isHoveringControl = false;
+    controlState.hoverTarget = null;
+    canvas.style.cursor = overBackText ? "pointer" : "default";
     return;
   }
 

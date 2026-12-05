@@ -180,3 +180,45 @@ function drawRouteCompletionOverlay(ctx, viewWidth, viewHeight) {
 
   ctx.restore();
 }
+
+/**
+ * Returns the virtual-world hit rectangle for the "Click BACK TO MAP"
+ * prompt inside the VOYAGE COMPLETE overlay.
+ *
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @returns {{x: number, y: number, width: number, height: number}}
+ */
+function getRouteCompletionBackButtonRect(viewWidth, viewHeight) {
+  const cardH = 224;
+  const cardY = viewHeight * 0.5 - cardH * 0.5;
+  return {
+    x: viewWidth * 0.5 + 8,
+    y: cardY + cardH - 30,
+    width: 120,
+    height: 24,
+  };
+}
+
+/**
+ * Checks whether a virtual-world point falls inside the "Click BACK TO MAP"
+ * region of the VOYAGE COMPLETE overlay.
+ *
+ * @param {number} worldX - Pointer X in virtual world coordinates.
+ * @param {number} worldY - Pointer Y in virtual world coordinates.
+ * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} viewHeight - Virtual viewport height.
+ * @returns {boolean} True if inside the BACK TO MAP hit region.
+ */
+function isPointInRouteCompletionBackButton(worldX, worldY, viewWidth, viewHeight) {
+  if (typeof scoringState === "undefined" || !scoringState.runFinished) {
+    return false;
+  }
+  const rect = getRouteCompletionBackButtonRect(viewWidth, viewHeight);
+  return (
+    worldX >= rect.x &&
+    worldX <= rect.x + rect.width &&
+    worldY >= rect.y &&
+    worldY <= rect.y + rect.height
+  );
+}
