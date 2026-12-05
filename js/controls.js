@@ -247,6 +247,20 @@ function handleKeyDown(event) {
     return;
   }
 
+  // Toggle friction mode once per press on the Route Screen (ignore key repeat)
+  if (event.key === "f" || event.key === "F") {
+    if (
+      !event.repeat &&
+      typeof currentScreen !== "undefined" &&
+      currentScreen === SCREEN_ROUTE &&
+      transitionPhase === "idle" &&
+      typeof toggleFrictionMode === "function"
+    ) {
+      toggleFrictionMode();
+    }
+    return;
+  }
+
   const action = getInclinationKeyAction(event);
   if (!action) {
     return;

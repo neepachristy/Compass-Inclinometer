@@ -293,6 +293,9 @@ function update(deltaTime) {
     if (typeof updateControls === "function") {
       updateControls(deltaTime);
     }
+    if (typeof updateFriction === "function") {
+      updateFriction(deltaTime);
+    }
     if (transitionPhase === "idle" && typeof updateLoad === "function") {
       updateLoad(deltaTime, ROUTE_GEOMETRY);
     }
@@ -1678,6 +1681,9 @@ function drawRouteScreen() {
   if (typeof drawLoadStatusHUD === "function" && typeof loadState !== "undefined") {
     drawLoadStatusHUD(ctx, viewWidth, viewHeight, loadState);
   }
+  if (typeof drawFrictionHUD === "function") {
+    drawFrictionHUD(ctx, viewWidth);
+  }
   if (typeof drawTippingAndCollisionHUD === "function") {
     drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
   }
@@ -1782,6 +1788,9 @@ function initializeGameCanvas() {
   }
   if (typeof initBalanceSystem === "function") {
     initBalanceSystem(0);
+  }
+  if (typeof initFriction === "function") {
+    initFriction();
   }
   if (typeof initLoad === "function") {
     initLoad(ROUTE_GEOMETRY);

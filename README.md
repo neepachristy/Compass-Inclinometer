@@ -11,7 +11,8 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── js/
 │   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
 │   ├── collisions.js    # Route boundary collision detection (hull vertices & edges) and markers
-│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S) and mouse drag input handling
+│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, F) and mouse drag input handling
+│   ├── friction.js      # High-Friction & Zero-Friction movement profiles and HUD badge
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
 │   ├── load.js          # Cargo load object, spline path following, acceleration/deceleration, and HUD
 │   ├── tipping.js       # Cargo stability states (stable/warning/tipping/tipped), roll, drift, and recovery
@@ -19,7 +20,7 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 9: Collision Detection and Tipping Mechanics)
+## Current Status (Phase 10: High-Friction and Zero-Friction System)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -45,6 +46,11 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - `ArrowUp` / `D`: Increase rig inclination; `ArrowDown` / `A`: Decrease rig inclination.
   - Mouse click-and-drag on the Inclinometer dial or Plumb-Bob HUD panel to adjust inclination smoothly.
   - `W` / `S`: Move cargo load forward / backward along the switchback route.
+  - `F`: Switch between **HIGH FRICTION** and **ZERO FRICTION** modes (without key-repeat toggling).
+- High-Friction & Zero-Friction System (`js/friction.js`):
+  - **HIGH FRICTION**: Responsive acceleration and strong deceleration (`320`) for controlled stopping.
+  - **ZERO FRICTION**: Very low deceleration (`18`) so cargo retains momentum and requires natural opposite-direction braking/reversing.
+  - Top-center `[F]` friction mode HUD pill with brief highlight flash on mode change.
 - Load Movement & Path Following (`js/load.js`), active on the Route Screen:
   - Top-down nautical cargo vessel initialized at the route `START` point and aligned to the route tangent along `ROUTE_GEOMETRY.centerline`.
   - Smooth `deltaTime` acceleration and deceleration, strictly clamped between `START` and `FINISH`.
