@@ -52,12 +52,16 @@ function updateTippingMechanics(deltaTime, balance) {
     tippingState.tipDirection = angle >= 0 ? 1 : -1;
   }
 
+  const unstableThreshold =
+    balance.unstableThreshold || BALANCE_UNSTABLE_THRESHOLD;
+  const maxInclination = balance.maxInclination || BALANCE_MAX_INCLINATION;
+
   if (status === "UNSTABLE") {
-    // Scale tipping speed by how far past BALANCE_UNSTABLE_THRESHOLD we are
+    // Scale tipping speed by how far past unstableThreshold we are
     const excessRatio = Math.max(
       0.5,
-      (Math.abs(angle) - BALANCE_UNSTABLE_THRESHOLD) /
-        Math.max(1, BALANCE_MAX_INCLINATION - BALANCE_UNSTABLE_THRESHOLD) +
+      (Math.abs(angle) - unstableThreshold) /
+        Math.max(1, maxInclination - unstableThreshold) +
         0.65
     );
     tippingState.tipProgress = Math.min(

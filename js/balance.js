@@ -19,9 +19,33 @@ const balanceState = {
   verticalRise: 0,
   stabilityPercent: 100,
   balanceStatus: "STABLE",
+  cautionThreshold: BALANCE_CAUTION_THRESHOLD,
+  unstableThreshold: BALANCE_UNSTABLE_THRESHOLD,
+  maxInclination: BALANCE_MAX_INCLINATION,
   testMode: true,
   testTime: 0,
 };
+
+/**
+ * Updates active balance thresholds (e.g., beginner-friendly Level 1 settings).
+ *
+ * @param {Object} thresholds - { cautionThreshold, unstableThreshold, maxInclination }.
+ */
+function setBalanceThresholds(thresholds) {
+  if (!thresholds) {
+    return;
+  }
+  if (Number.isFinite(thresholds.cautionThreshold) && thresholds.cautionThreshold > 0) {
+    balanceState.cautionThreshold = thresholds.cautionThreshold;
+  }
+  if (Number.isFinite(thresholds.unstableThreshold) && thresholds.unstableThreshold > 0) {
+    balanceState.unstableThreshold = thresholds.unstableThreshold;
+  }
+  if (Number.isFinite(thresholds.maxInclination) && thresholds.maxInclination > 0) {
+    balanceState.maxInclination = thresholds.maxInclination;
+  }
+  setInclinationAngle(balanceState.inclinationAngle);
+}
 
 /**
  * Initializes the balance & plumb-bob system with a starting inclination angle.
@@ -82,7 +106,8 @@ function calculatePlumbBobDisplacement(inclinationDeg, length) {
  */
 function calculateBalanceStability(inclinationDeg) {
   const safeAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
-  const ratio = Math.min(Math.abs(safeAngle) / BALANCE_MAX_INCLINATION, 1);
+  const maxLimit = balanceState.maxInclination || BALANCE_MAX_INCLINATION;
+  const ratio = Math.min(Math.abs(safeAngle) / maxLimit, 1);
   return Math.round((1 - ratio) * 100);
 }
 
@@ -97,10 +122,10 @@ function getBalanceStatus(inclinationDeg) {
   const safeAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
   const absAngle = Math.abs(safeAngle);
 
-  if (absAngle >= BALANCE_UNSTABLE_THRESHOLD) {
+  if (absAngle >= (balanceState.unstableThreshold || BALANCE_UNSTABLE_THRESHOLD)) {
     return "UNSTABLE";
   }
-  if (absAngle >= BALANCE_CAUTION_THRESHOLD) {
+  if (absAngle >= (balanceState.cautionThreshold || BALANCE_CAUTION_THRESHOLD)) {
     return "CAUTION";
   }
   return "STABLE";
@@ -114,10 +139,8 @@ function getBalanceStatus(inclinationDeg) {
  */
 function setInclinationAngle(inclinationDeg) {
   const validAngle = Number.isFinite(inclinationDeg) ? inclinationDeg : 0;
-  const clamped = Math.max(
-    -BALANCE_MAX_INCLINATION,
-    Math.min(BALANCE_MAX_INCLINATION, validAngle)
-  );
+  const maxLimit = balanceState.maxInclination || BALANCE_MAX_INCLINATION;
+  const clamped = Math.max(-maxLimit, Math.min(maxLimit, validAngle));
 
   const displacement = calculatePlumbBobDisplacement(
     clamped,

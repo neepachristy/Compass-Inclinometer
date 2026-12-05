@@ -10,7 +10,12 @@
  * @returns {number} Star count (1 to 3).
  */
 function evaluateStarRating() {
-  const cfg = SCORING_CONFIG.starThresholds;
+  const levelCfg =
+    typeof getActiveLevelConfig === "function" ? getActiveLevelConfig() : null;
+  const cfg =
+    levelCfg && levelCfg.starThresholds
+      ? levelCfg.starThresholds
+      : SCORING_CONFIG.starThresholds;
   const time = scoringState.elapsedRunTime;
   const avgStab = scoringState.averageStability;
   const mistakes = scoringState.mistakes;
@@ -147,13 +152,23 @@ function updateScoring(deltaTime, load, balance, collision, tipping) {
   // 5. Update projected star rating
   scoringState.stars = evaluateStarRating();
 
-  // 6. Detect route completion at FINISH
+  // 6. Detect route completion at FINISH (only if level target is reached)
   if (
     load &&
     Number.isFinite(load.progress) &&
     load.progress >= SCORING_CONFIG.finishProgressThreshold &&
     !isTipped
   ) {
+    const targetSatisfied =
+      typeof levelState === "undefined" || Boolean(levelState.targetReached);
+
+    if (!targetSatisfied) {
+      if (typeof levelState !== "undefined") {
+        levelState.finishBlockedMessageTimer = 2.0;
+      }
+      return;
+    }
+
     scoringState.runFinished = true;
     scoringState.runActive = false;
     scoringState.score += SCORING_CONFIG.routeCompletionBonus;
