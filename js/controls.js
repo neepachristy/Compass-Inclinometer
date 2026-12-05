@@ -247,6 +247,22 @@ function handleKeyDown(event) {
     return;
   }
 
+  // Restart route run with R when voyage is complete
+  if (event.key === "r" || event.key === "R") {
+    if (
+      !event.repeat &&
+      typeof currentScreen !== "undefined" &&
+      currentScreen === SCREEN_ROUTE &&
+      transitionPhase === "idle" &&
+      typeof scoringState !== "undefined" &&
+      scoringState.runFinished &&
+      typeof resetRouteRun === "function"
+    ) {
+      resetRouteRun();
+    }
+    return;
+  }
+
   // Toggle friction mode once per press on the Route Screen (ignore key repeat)
   if (event.key === "f" || event.key === "F") {
     if (

@@ -241,6 +241,43 @@ function syncScreenButtons() {
 }
 
 /**
+ * Resets all gameplay systems for a fresh Route Screen run (score, timer, load,
+ * balance, tipping, collisions, and storms).
+ */
+function resetRouteRun() {
+  if (typeof resetControlInputs === "function") {
+    resetControlInputs();
+  }
+  if (typeof initInclinometer === "function") {
+    initInclinometer(0);
+    if (typeof inclinometerState !== "undefined") {
+      inclinometerState.demoMode = false;
+    }
+  }
+  if (typeof initBalanceSystem === "function") {
+    initBalanceSystem(0);
+    if (typeof balanceState !== "undefined") {
+      balanceState.testMode = false;
+    }
+  }
+  if (typeof initLoad === "function") {
+    initLoad(ROUTE_GEOMETRY);
+  }
+  if (typeof initStorms === "function") {
+    initStorms(ROUTE_GEOMETRY);
+  }
+  if (typeof initTipping === "function") {
+    initTipping();
+  }
+  if (typeof initCollisions === "function") {
+    initCollisions();
+  }
+  if (typeof startScoringRun === "function") {
+    startScoringRun();
+  }
+}
+
+/**
  * Initiates a smooth fade transition to the requested screen ("title" or "route").
  *
  * @param {string} nextScreen - Target screen identifier.
@@ -251,6 +288,9 @@ function switchScreen(nextScreen) {
   }
   if (typeof resetControlInputs === "function") {
     resetControlInputs();
+  }
+  if (nextScreen === SCREEN_TITLE && typeof stopScoringRun === "function") {
+    stopScoringRun();
   }
   targetScreen = nextScreen;
   transitionPhase = "fadeOut";
@@ -278,6 +318,9 @@ function update(deltaTime) {
     transitionAlpha = Math.min(transitionAlpha + TRANSITION_SPEED * deltaTime, 1);
     if (transitionAlpha >= 1) {
       currentScreen = targetScreen;
+      if (currentScreen === SCREEN_ROUTE) {
+        resetRouteRun();
+      }
       transitionPhase = "fadeIn";
     }
   } else if (transitionPhase === "fadeIn") {
@@ -288,8 +331,11 @@ function update(deltaTime) {
     }
   }
 
-  // Update player controls, load movement, inclinometer, and balance rig on Route Screen
-  if (currentScreen === SCREEN_ROUTE) {
+  // Update gameplay systems on Route Screen (frozen once voyage is complete)
+  const isRunFinished =
+    typeof scoringState !== "undefined" && Boolean(scoringState.runFinished);
+
+  if (currentScreen === SCREEN_ROUTE && !isRunFinished) {
     if (typeof updateControls === "function") {
       updateControls(deltaTime);
     }
@@ -322,6 +368,20 @@ function update(deltaTime) {
       const lateralOffset =
         typeof tippingState !== "undefined" ? tippingState.lateralOffset : 0;
       checkRouteBoundaryCollision(ROUTE_GEOMETRY, loadState, lateralOffset);
+    }
+    if (
+      transitionPhase === "idle" &&
+      typeof updateScoring === "function" &&
+      typeof loadState !== "undefined" &&
+      typeof balanceState !== "undefined"
+    ) {
+      updateScoring(
+        deltaTime,
+        loadState,
+        balanceState,
+        typeof collisionState !== "undefined" ? collisionState : null,
+        typeof tippingState !== "undefined" ? tippingState : null
+      );
     }
     if (typeof updateInclinometer === "function") {
       updateInclinometer(deltaTime);
@@ -1705,6 +1765,12 @@ function drawRouteScreen() {
   if (typeof drawTippingAndCollisionHUD === "function") {
     drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
   }
+  if (typeof drawScoringHUD === "function") {
+    drawScoringHUD(ctx, viewWidth, viewHeight);
+  }
+  if (typeof drawRouteCompletionOverlay === "function") {
+    drawRouteCompletionOverlay(ctx, viewWidth, viewHeight);
+  }
 }
 
 /**
@@ -1821,6 +1887,9 @@ function initializeGameCanvas() {
   }
   if (typeof initCollisions === "function") {
     initCollisions();
+  }
+  if (typeof initScoring === "function") {
+    initScoring();
   }
   if (typeof initControls === "function") {
     initControls();
