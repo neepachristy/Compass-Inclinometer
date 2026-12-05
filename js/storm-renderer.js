@@ -156,7 +156,16 @@ function drawStormHUD(ctx, viewWidth, time) {
   let strokeRgb = "56, 189, 248";
   let pulse = 0.5;
 
-  if (stormSystemState.cargoInStorm) {
+  const stormsDisabledForLevel =
+    typeof currentLevelConfig !== "undefined" &&
+    currentLevelConfig.stormsEnabled === false;
+
+  if (stormsDisabledForLevel) {
+    text = `LVL ${currentLevelConfig.id}: CLEAR SEAS`;
+    textColor = "rgba(186, 230, 253, 0.88)";
+    strokeRgb = "52, 211, 153";
+    pulse = 0.5;
+  } else if (stormSystemState.cargoInStorm) {
     const dirLabel = stormSystemState.windDirection > 0 ? "STBD \u25B6" : "\u25C0 PORT";
     text = `IN STORM \u2022 WIND ${dirLabel}`;
     textColor = "#fca5a5";

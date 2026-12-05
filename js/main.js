@@ -159,11 +159,20 @@ const SWITCHBACK_CONTROL_POINTS = [
 
 const TRACK_HALF_WIDTH = 22;
 
-// Precomputed switchback route geometry (centerline, normals, and boundaries)
+// Precomputed switchback route geometry (uses active Level 1 config when available)
+const ACTIVE_CONTROL_POINTS =
+  typeof LEVEL_1_CONFIG !== "undefined" && LEVEL_1_CONFIG.routeControlPoints
+    ? LEVEL_1_CONFIG.routeControlPoints
+    : SWITCHBACK_CONTROL_POINTS;
+const ACTIVE_TRACK_HALF_WIDTH =
+  typeof LEVEL_1_CONFIG !== "undefined" && LEVEL_1_CONFIG.trackHalfWidth
+    ? LEVEL_1_CONFIG.trackHalfWidth
+    : TRACK_HALF_WIDTH;
+
 const ROUTE_GEOMETRY = buildRouteGeometry(
-  SWITCHBACK_CONTROL_POINTS,
+  ACTIVE_CONTROL_POINTS,
   24,
-  TRACK_HALF_WIDTH
+  ACTIVE_TRACK_HALF_WIDTH
 );
 
 /**
@@ -272,6 +281,9 @@ function resetRouteRun() {
   if (typeof initCollisions === "function") {
     initCollisions();
   }
+  if (typeof initLevel === "function") {
+    initLevel(ROUTE_GEOMETRY, typeof LEVEL_1_CONFIG !== "undefined" ? LEVEL_1_CONFIG : undefined);
+  }
   if (typeof startScoringRun === "function") {
     startScoringRun();
   }
@@ -345,13 +357,25 @@ function update(deltaTime) {
     if (transitionPhase === "idle" && typeof updateLoad === "function") {
       updateLoad(deltaTime, ROUTE_GEOMETRY);
     }
+    const stormsActive =
+      typeof currentLevelConfig === "undefined" ||
+      currentLevelConfig.stormsEnabled !== false;
+
     if (
+      stormsActive &&
       transitionPhase === "idle" &&
       typeof updateStorms === "function" &&
       typeof loadState !== "undefined" &&
       typeof balanceState !== "undefined"
     ) {
       updateStorms(deltaTime, ROUTE_GEOMETRY, loadState, balanceState);
+    }
+    if (
+      transitionPhase === "idle" &&
+      typeof updateLevelObjective === "function" &&
+      typeof loadState !== "undefined"
+    ) {
+      updateLevelObjective(deltaTime, loadState);
     }
     if (
       transitionPhase === "idle" &&
@@ -1726,21 +1750,28 @@ function drawTitleScreen() {
 function drawRouteScreen() {
   drawSharedNauticalEnvironment();
 
+  const stormsActive =
+    typeof currentLevelConfig === "undefined" ||
+    currentLevelConfig.stormsEnabled !== false;
+
   ctx.save();
   ctx.translate(safeOffsetX, safeOffsetY);
   drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
+  if (typeof drawLevelTarget === "function") {
+    drawLevelTarget(ctx, elapsedTime);
+  }
   if (typeof drawCollisionMarkers === "function") {
     drawCollisionMarkers(ctx, elapsedTime);
   }
   if (typeof drawLoad === "function" && typeof loadState !== "undefined") {
     drawLoad(ctx, loadState, elapsedTime);
   }
-  if (typeof drawStorms === "function") {
+  if (stormsActive && typeof drawStorms === "function") {
     drawStorms(ctx, elapsedTime);
   }
   ctx.restore();
 
-  if (typeof drawStormScreenEffect === "function") {
+  if (stormsActive && typeof drawStormScreenEffect === "function") {
     drawStormScreenEffect(ctx, viewWidth, viewHeight);
   }
 
@@ -1764,6 +1795,9 @@ function drawRouteScreen() {
   }
   if (typeof drawTippingAndCollisionHUD === "function") {
     drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
+  }
+  if (typeof drawLevelStatusHUD === "function") {
+    drawLevelStatusHUD(ctx, viewWidth);
   }
   if (typeof drawScoringHUD === "function") {
     drawScoringHUD(ctx, viewWidth, viewHeight);
@@ -1887,6 +1921,9 @@ function initializeGameCanvas() {
   }
   if (typeof initCollisions === "function") {
     initCollisions();
+  }
+  if (typeof initLevel === "function") {
+    initLevel(ROUTE_GEOMETRY, typeof LEVEL_1_CONFIG !== "undefined" ? LEVEL_1_CONFIG : undefined);
   }
   if (typeof initScoring === "function") {
     initScoring();
