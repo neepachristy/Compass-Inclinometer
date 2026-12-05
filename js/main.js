@@ -301,6 +301,14 @@ function update(deltaTime) {
     }
     if (
       transitionPhase === "idle" &&
+      typeof updateStorms === "function" &&
+      typeof loadState !== "undefined" &&
+      typeof balanceState !== "undefined"
+    ) {
+      updateStorms(deltaTime, ROUTE_GEOMETRY, loadState, balanceState);
+    }
+    if (
+      transitionPhase === "idle" &&
       typeof updateTippingMechanics === "function" &&
       typeof balanceState !== "undefined"
     ) {
@@ -1667,7 +1675,14 @@ function drawRouteScreen() {
   if (typeof drawLoad === "function" && typeof loadState !== "undefined") {
     drawLoad(ctx, loadState, elapsedTime);
   }
+  if (typeof drawStorms === "function") {
+    drawStorms(ctx, elapsedTime);
+  }
   ctx.restore();
+
+  if (typeof drawStormScreenEffect === "function") {
+    drawStormScreenEffect(ctx, viewWidth, viewHeight);
+  }
 
   drawAtmosphericMotes(elapsedTime, viewWidth, viewHeight);
   drawCartographicDetailsOverlay(viewWidth, viewHeight);
@@ -1683,6 +1698,9 @@ function drawRouteScreen() {
   }
   if (typeof drawFrictionHUD === "function") {
     drawFrictionHUD(ctx, viewWidth);
+  }
+  if (typeof drawStormHUD === "function") {
+    drawStormHUD(ctx, viewWidth, elapsedTime);
   }
   if (typeof drawTippingAndCollisionHUD === "function") {
     drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
@@ -1794,6 +1812,9 @@ function initializeGameCanvas() {
   }
   if (typeof initLoad === "function") {
     initLoad(ROUTE_GEOMETRY);
+  }
+  if (typeof initStorms === "function") {
+    initStorms(ROUTE_GEOMETRY);
   }
   if (typeof initTipping === "function") {
     initTipping();

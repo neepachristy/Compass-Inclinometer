@@ -135,7 +135,7 @@ function drawTippingAndCollisionHUD(ctx, viewWidth, time) {
   const pillW = 246;
   const pillH = 22;
   const pillX = centerX - pillW * 0.5;
-  const pillY = 48;
+  const pillY = 72;
 
   const isCritical =
     isColliding ||
