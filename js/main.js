@@ -296,6 +296,22 @@ function update(deltaTime) {
     if (transitionPhase === "idle" && typeof updateLoad === "function") {
       updateLoad(deltaTime, ROUTE_GEOMETRY);
     }
+    if (
+      transitionPhase === "idle" &&
+      typeof updateTippingMechanics === "function" &&
+      typeof balanceState !== "undefined"
+    ) {
+      updateTippingMechanics(deltaTime, balanceState);
+    }
+    if (
+      transitionPhase === "idle" &&
+      typeof checkRouteBoundaryCollision === "function" &&
+      typeof loadState !== "undefined"
+    ) {
+      const lateralOffset =
+        typeof tippingState !== "undefined" ? tippingState.lateralOffset : 0;
+      checkRouteBoundaryCollision(ROUTE_GEOMETRY, loadState, lateralOffset);
+    }
     if (typeof updateInclinometer === "function") {
       updateInclinometer(deltaTime);
     }
@@ -1642,6 +1658,9 @@ function drawRouteScreen() {
   ctx.save();
   ctx.translate(safeOffsetX, safeOffsetY);
   drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
+  if (typeof drawCollisionMarkers === "function") {
+    drawCollisionMarkers(ctx, elapsedTime);
+  }
   if (typeof drawLoad === "function" && typeof loadState !== "undefined") {
     drawLoad(ctx, loadState, elapsedTime);
   }
@@ -1658,6 +1677,9 @@ function drawRouteScreen() {
   }
   if (typeof drawLoadStatusHUD === "function" && typeof loadState !== "undefined") {
     drawLoadStatusHUD(ctx, viewWidth, viewHeight, loadState);
+  }
+  if (typeof drawTippingAndCollisionHUD === "function") {
+    drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
   }
 }
 
@@ -1763,6 +1785,12 @@ function initializeGameCanvas() {
   }
   if (typeof initLoad === "function") {
     initLoad(ROUTE_GEOMETRY);
+  }
+  if (typeof initTipping === "function") {
+    initTipping();
+  }
+  if (typeof initCollisions === "function") {
+    initCollisions();
   }
   if (typeof initControls === "function") {
     initControls();

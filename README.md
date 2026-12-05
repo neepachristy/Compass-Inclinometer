@@ -10,14 +10,16 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── style.css    # Browser reset and layout styling for the game container and canvas
 ├── js/
 │   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
+│   ├── collisions.js    # Route boundary collision detection (hull vertices & edges) and markers
 │   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S) and mouse drag input handling
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
 │   ├── load.js          # Cargo load object, spline path following, acceleration/deceleration, and HUD
+│   ├── tipping.js       # Cargo stability states (stable/warning/tipping/tipped), roll, drift, and recovery
 │   └── main.js          # Entry script, full-screen canvas, map, switchback route, and game loop
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 8: Load Movement and Path Following)
+## Current Status (Phase 9: Collision Detection and Tipping Mechanics)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -48,7 +50,11 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - Smooth `deltaTime` acceleration and deceleration, strictly clamped between `START` and `FINISH`.
   - Top-center `CARGO` status pill (`MOVING` / `STOPPED`, direction, and route progress `%`) plus bottom controls legend.
 
-No collision detection, tipping/load failure, friction mechanics, storms, scoring, timers, or level progression are implemented yet.
+- Collision Detection (`js/collisions.js`) & Tipping Mechanics (`js/tipping.js`), active on the Route Screen:
+  - `checkRouteBoundaryCollision(...)` checks both the cargo vessel's oriented hull vertices and hull-edge intersections against `ROUTE_GEOMETRY.leftBoundary` and `ROUTE_GEOMETRY.rightBoundary`, rendering pulsing contact markers on boundary hits.
+  - `updateTippingMechanics(...)` reuses `balanceState.balanceStatus`, `inclinationAngle`, and balance thresholds to drive gradual tipping (`stable`, `warning`, `tipping`, `tipped`), lateral drift, hull roll, alert HUD feedback, and smooth recovery when stability is restored.
+
+No friction mechanics, weather/storms, moving hazards, scoring, timers, checkpoints, or level progression are implemented yet.
 
 ## How to Run
 
