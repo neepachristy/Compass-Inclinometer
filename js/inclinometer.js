@@ -318,21 +318,22 @@ function drawAzimuthNeedle(ctx, cx, cy, radius, angleDeg, visualState) {
 /**
  * Draws the digital angle readout and visual status pill below the dial.
  */
-function drawInclinometerReadout(ctx, cx, topY, angleDeg, visualState) {
+function drawInclinometerReadout(ctx, cx, topY, angleDeg, visualState, viewWidth) {
   ctx.save();
 
   const dirLabel =
     Math.abs(angleDeg) < 0.5 ? "LEVEL" : angleDeg < 0 ? "PORT" : "STBD";
   const sign = angleDeg > 0.05 ? "+" : "";
   const angleText = `${sign}${angleDeg.toFixed(1)}°`;
-  const pillW = 114;
+  const pillW = 128;
   const pillH = 24;
-  const x = cx - pillW * 0.5;
+  const maxRight = typeof viewWidth === "number" ? viewWidth - 10 : cx + pillW * 0.5;
+  const x = Math.min(cx - pillW * 0.5, maxRight - pillW);
 
   // Readout container
-  ctx.fillStyle = "rgba(4, 11, 24, 0.9)";
-  ctx.strokeStyle = `rgba(${visualState.glowRgb}, 0.8)`;
-  ctx.lineWidth = 1.2;
+  ctx.fillStyle = "rgba(4, 11, 24, 0.92)";
+  ctx.strokeStyle = `rgba(${visualState.glowRgb}, 0.85)`;
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   ctx.roundRect(x, topY, pillW, pillH, 6);
   ctx.fill();
@@ -346,10 +347,13 @@ function drawInclinometerReadout(ctx, cx, topY, angleDeg, visualState) {
   ctx.fillText(angleText, x + 9, topY + pillH * 0.5);
 
   // Direction & warning state tag
-  ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
-  ctx.font = '600 8.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle =
+    visualState.statusText === "STABLE"
+      ? "rgba(226, 232, 240, 0.84)"
+      : visualState.primaryColor;
+  ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = "right";
-  ctx.fillText(`${dirLabel} • ${visualState.statusText}`, x + pillW - 8, topY + pillH * 0.5);
+  ctx.fillText(`${dirLabel} • ${visualState.statusText}`, x + pillW - 9, topY + pillH * 0.5);
 
   ctx.restore();
 }
@@ -383,5 +387,5 @@ function drawInclinometer(ctx, viewWidth, viewHeight, time) {
 
   drawInclinometerDial(ctx, cx, cy, radius, visualState, time);
   drawAzimuthNeedle(ctx, cx, cy, radius, inclinometerState.angle, visualState);
-  drawInclinometerReadout(ctx, cx, cy + radius + 8, inclinometerState.angle, visualState);
+  drawInclinometerReadout(ctx, cx, cy + radius + 8, inclinometerState.angle, visualState, viewWidth);
 }

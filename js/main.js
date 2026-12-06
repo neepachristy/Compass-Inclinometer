@@ -1853,12 +1853,21 @@ function drawBranchVisualOverlay(route, time) {
     typeof loadState !== "undefined" && loadState.branchChoice
       ? loadState.branchChoice
       : "port";
-  const pulse = 0.5 + 0.5 * Math.sin(time * 3.0);
+  const isLocked =
+    typeof loadState !== "undefined" && Boolean(loadState.branchLocked);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 2.4);
 
-  // Highlight active branch centerline
+  // Highlight active branch centerline with distinct identity & flowing motion
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  const branchAccent =
+    branchChoice === "center" && route.centerBranch
+      ? `rgba(167, 139, 250, ${(0.52 + 0.18 * pulse).toFixed(3)})`
+      : branchChoice === "starboard"
+      ? `rgba(251, 191, 36, ${(0.48 + 0.18 * pulse).toFixed(3)})`
+      : `rgba(34, 211, 238, ${(0.48 + 0.18 * pulse).toFixed(3)})`;
+
   if (branchChoice === "center" && route.centerBranch) {
     tracePolyline(route.centerBranch.centerline);
   } else if (branchChoice === "starboard") {
@@ -1871,14 +1880,28 @@ function drawBranchVisualOverlay(route, time) {
     );
     tracePolyline(portPts);
   }
-  ctx.strokeStyle = `rgba(103, 232, 249, ${(0.38 + 0.24 * pulse).toFixed(3)})`;
-  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = branchAccent;
+  ctx.lineWidth = 2.8;
+  ctx.setLineDash([12, 8]);
+  ctx.lineDashOffset = -time * 26;
   ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineDashOffset = 0;
 
   // Draw fork & merge decision nodes
-  const forkLabel = route.centerBranch ? "FORK Q/C/E" : "FORK Q/E";
+  const forkLabel = route.centerBranch
+    ? isLocked
+      ? "LOCKED"
+      : "FORK Q/C/E"
+    : isLocked
+    ? "LOCKED"
+    : "FORK Q/E";
   const nodes = [
-    { pt: route.starboardBranch.startPoint, label: forkLabel, color: "#38bdf8" },
+    {
+      pt: route.starboardBranch.startPoint,
+      label: forkLabel,
+      color: isLocked ? "#fbbf24" : "#38bdf8",
+    },
     { pt: route.starboardBranch.finishPoint, label: "MERGE", color: "#facc15" },
   ];
   for (let i = 0; i < nodes.length; i++) {
@@ -1905,30 +1928,43 @@ function drawBranchVisualOverlay(route, time) {
     ctx.fillText(n.label, n.pt.x, labelY + 0.5);
   }
 
-  // Branch callout tags near the middle of each branch
+  // Branch callout tags positioned near the fork entrance (away from targets)
   const portSample =
     typeof sampleRouteAtDistance === "function"
-      ? sampleRouteAtDistance(route, ((br.startProgress + br.endProgress) * 0.38) * route.totalLength)
+      ? sampleRouteAtDistance(route, (br.startProgress + 0.055) * route.totalLength)
       : null;
   const stbdSample =
     typeof sampleRouteAtDistance === "function"
-      ? sampleRouteAtDistance(route.starboardBranch, route.starboardBranch.totalLength * 0.28)
+      ? sampleRouteAtDistance(route.starboardBranch, route.starboardBranch.totalLength * 0.2)
       : null;
 
   const branchTags = [
-    { sample: portSample, text: "PORT [Q]", active: branchChoice === "port", dy: -16 },
-    { sample: stbdSample, text: "STBD [E]", active: branchChoice === "starboard", dy: 16 },
+    {
+      sample: portSample,
+      text: "PORT [Q]",
+      active: branchChoice === "port",
+      dy: -15,
+      accent: "#22d3ee",
+    },
+    {
+      sample: stbdSample,
+      text: "STBD [E]",
+      active: branchChoice === "starboard",
+      dy: 16,
+      accent: "#fbbf24",
+    },
   ];
   if (route.centerBranch && typeof sampleRouteAtDistance === "function") {
     const centerSample = sampleRouteAtDistance(
       route.centerBranch,
-      route.centerBranch.totalLength * 0.28
+      route.centerBranch.totalLength * 0.2
     );
     branchTags.push({
       sample: centerSample,
       text: "EYE [C]",
       active: branchChoice === "center",
-      dy: -16,
+      dy: -15,
+      accent: "#c4b5fd",
     });
   }
   for (let i = 0; i < branchTags.length; i++) {
@@ -1938,14 +1974,22 @@ function drawBranchVisualOverlay(route, time) {
     const tw = ctx.measureText(tag.text).width + 8;
     const tx = tag.sample.x;
     const ty = tag.sample.y + tag.dy;
-    ctx.fillStyle = tag.active ? "rgba(14, 42, 78, 0.94)" : "rgba(4, 11, 24, 0.82)";
-    ctx.strokeStyle = tag.active ? "#67e8f9" : "rgba(148, 163, 184, 0.45)";
-    ctx.lineWidth = 1;
+    ctx.fillStyle = tag.active ? "rgba(10, 26, 52, 0.94)" : "rgba(4, 11, 24, 0.78)";
+    ctx.strokeStyle = tag.active
+      ? tag.accent
+      : isLocked
+      ? "rgba(100, 116, 139, 0.35)"
+      : "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = tag.active ? 1.2 : 0.9;
     ctx.beginPath();
     ctx.roundRect(tx - tw * 0.5, ty - 6.5, tw, 13, 3);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = tag.active ? "#67e8f9" : "rgba(203, 213, 225, 0.78)";
+    ctx.fillStyle = tag.active
+      ? tag.accent
+      : isLocked
+      ? "rgba(148, 163, 184, 0.55)"
+      : "rgba(203, 213, 225, 0.78)";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(tag.text, tx, ty + 0.5);
@@ -2127,7 +2171,10 @@ function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
     typeof passageSystemState !== "undefined" &&
     passageSystemState.passages.length > 0;
 
-  const titleText = `LVL ${cfg.id} • ${cfg.difficulty.toUpperCase()}`;
+  const titleText =
+    cfg.id === 5
+      ? `CHART 05 • ${cfg.difficulty.toUpperCase()}`
+      : `LVL ${cfg.id} • ${cfg.difficulty.toUpperCase()}`;
   const branchTag =
     loadState.branchChoice === "starboard"
       ? "STBD [E]"
@@ -2138,13 +2185,10 @@ function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
     ? `BRANCH: ${branchTag}${loadState.branchLocked ? " (LOCKED)" : ""}`
     : "";
 
+  const hasEnvRow = hasCurrents || hasPassages;
   const rowH = compact ? 14 : 16;
   const rows =
-    1 +
-    (hasTargets ? 1 : 0) +
-    (hasBranch ? 1 : 0) +
-    (hasCurrents ? 1 : 0) +
-    (hasPassages ? 1 : 0);
+    1 + (hasTargets ? 1 : 0) + (hasBranch ? 1 : 0) + (hasEnvRow ? 1 : 0);
   const panelH = (compact ? 6 : 8) + rows * rowH;
 
   ctx.fillStyle = "rgba(5, 17, 36, 0.86)";
@@ -2193,31 +2237,227 @@ function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
     curY += rowH;
   }
 
-  if (hasCurrents) {
-    const cDir = currentSystemState.direction >= 0 ? "STBD" : "PORT";
-    const cPct = Math.round((currentSystemState.intensityRatio || 0) * 100);
-    const cText = currentSystemState.reversalWarning
-      ? `CURR: ${cDir} ${cPct}% (REV ${Math.ceil(currentSystemState.reversalCountdown)}s)`
-      : `CURR: ${cDir} ${cPct}%`;
-    ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillStyle = currentSystemState.reversalWarning ? "#fde047" : "#67e8f9";
-    ctx.fillText(cText, x + 10, curY);
-    curY += rowH;
-  }
+  if (hasEnvRow) {
+    const cDir =
+      hasCurrents && currentSystemState.direction >= 0 ? "STBD" : "PORT";
+    const cPct = hasCurrents
+      ? Math.round((currentSystemState.intensityRatio || 0) * 100)
+      : 0;
+    const pSec = hasPassages
+      ? Math.max(1, Math.ceil(passageSystemState.nextCountdown || 0))
+      : 0;
+    const pState = hasPassages ? passageSystemState.nextPassageState : "OPEN";
+    const envText =
+      hasCurrents && hasPassages
+        ? `CURR ${cDir} ${cPct}% • GATE ${pState} ${pSec}s`
+        : hasCurrents
+        ? `CURR: ${cDir} ${cPct}%`
+        : `GATE: ${pState} ${pSec}s`;
 
-  if (hasPassages) {
-    const pSec = Math.max(1, Math.ceil(passageSystemState.nextCountdown || 0));
-    const pText = `GATE: ${passageSystemState.nextPassageState} ${pSec}s`;
-    ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `700 ${compact ? 7 : 7.5}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle =
-      passageSystemState.nextPassageState === "CLOSED"
+      pState === "CLOSED"
         ? "#f87171"
-        : passageSystemState.nextPassageState === "WARNING"
-        ? "#fbbf24"
+        : pState === "WARNING" || (hasCurrents && currentSystemState.reversalWarning)
+        ? "#fde047"
         : "#bae6fd";
-    ctx.fillText(pText, x + 10, curY);
+    ctx.fillText(envText, x + 10, curY);
   }
 
+  ctx.restore();
+}
+
+/**
+ * Evaluates Level 5's centralized 6-tier warning priority from live game state
+ * so only the single highest-priority alert is shown prominently.
+ *
+ * @returns {{text: string, textColor: string, strokeRgb: string}|null}
+ */
+function evaluateLevel5PriorityWarning() {
+  const isColliding =
+    typeof collisionState !== "undefined" && Boolean(collisionState.isColliding);
+  const collidedSide =
+    typeof collisionState !== "undefined" ? collisionState.collidedSide : "none";
+  const tipState =
+    typeof tippingState !== "undefined" ? tippingState.tipState : "stable";
+  const balStatus =
+    typeof balanceState !== "undefined" ? balanceState.balanceStatus : "STABLE";
+
+  // 1. Immediate cargo tipping danger
+  if (tipState === "tipped") {
+    return {
+      text: "CARGO TIPPED \u2022 RESTORE BALANCE",
+      textColor: "#fca5a5",
+      strokeRgb: "239, 68, 68",
+    };
+  }
+  if (tipState === "tipping" || balStatus === "UNSTABLE") {
+    return {
+      text: "TIPPING DANGER \u2022 LEVEL RIG NOW",
+      textColor: "#fca5a5",
+      strokeRgb: "239, 68, 68",
+    };
+  }
+
+  // 2. Immediate boundary collision or sea hazard impact
+  if (isColliding) {
+    return {
+      text: `BOUNDARY CONTACT (${collidedSide.toUpperCase()})`,
+      textColor: "#fca5a5",
+      strokeRgb: "239, 68, 68",
+    };
+  }
+  if (typeof seaHazardState !== "undefined" && seaHazardState.hitCooldown > 0.35) {
+    return {
+      text: `HAZARD IMPACT (${seaHazardState.lastHitLabel || "SEA OBSTACLE"})`,
+      textColor: "#fca5a5",
+      strokeRgb: "239, 68, 68",
+    };
+  }
+
+  // 3. Closing / closed passage warning
+  if (typeof passageSystemState !== "undefined") {
+    if (passageSystemState.blockedMessageTimer > 0) {
+      return {
+        text: "PASSAGE CLOSED \u2022 WAIT OR REROUTE",
+        textColor: "#fca5a5",
+        strokeRgb: "239, 68, 68",
+      };
+    }
+    for (let i = 0; i < passageSystemState.passages.length; i++) {
+      const p = passageSystemState.passages[i];
+      if (p.state === "CLOSED" || p.state === "CLOSING") {
+        return {
+          text: `${p.name.toUpperCase()} CLOSED (${Math.max(1, Math.ceil(p.timer))}s)`,
+          textColor: "#fca5a5",
+          strokeRgb: "239, 68, 68",
+        };
+      }
+      if (p.state === "WARNING") {
+        return {
+          text: `${p.name.toUpperCase()} CLOSING IN ${Math.max(1, Math.ceil(p.timer))}s`,
+          textColor: "#fdba74",
+          strokeRgb: "249, 115, 22",
+        };
+      }
+    }
+  }
+
+  // 4. Active storm wall or strong ocean current warning
+  if (typeof stormSystemState !== "undefined") {
+    if (stormSystemState.inTempestWall || stormSystemState.cargoInStorm) {
+      const dir = stormSystemState.windDirection >= 0 ? "STBD" : "PORT";
+      return {
+        text: `STORM WALL (${dir}) \u2022 COUNTER TILT`,
+        textColor: "#fdba74",
+        strokeRgb: "249, 115, 22",
+      };
+    }
+    if (stormSystemState.windShiftWarning) {
+      const nextDir = stormSystemState.nextWindDirection >= 0 ? "STBD" : "PORT";
+      return {
+        text: `WIND SHIFTING ${nextDir} IN ${Math.max(1, Math.ceil(stormSystemState.windShiftCountdown || 1))}s`,
+        textColor: "#fdba74",
+        strokeRgb: "249, 115, 22",
+      };
+    }
+  }
+  if (typeof currentSystemState !== "undefined" && currentSystemState.inCurrent) {
+    const cDir = currentSystemState.direction >= 0 ? "STBD" : "PORT";
+    return {
+      text: currentSystemState.reversalWarning
+        ? `CURRENT REVERSING IN ${Math.max(1, Math.ceil(currentSystemState.reversalCountdown))}s`
+        : `STRONG CURRENT (${cDir}) \u2022 STEADY RIG`,
+      textColor: "#67e8f9",
+      strokeRgb: "34, 211, 238",
+    };
+  }
+
+  // 5. Finish-blocked or upcoming friction transition info
+  if (typeof levelState !== "undefined" && levelState.finishBlockedMessageTimer > 0) {
+    return {
+      text: "REACH ALL 3 TARGETS BEFORE FINISHING!",
+      textColor: "#fde68a",
+      strokeRgb: "245, 158, 11",
+    };
+  }
+  if (
+    typeof getActiveFrictionZone === "function" &&
+    typeof getNextFrictionZone === "function" &&
+    typeof loadState !== "undefined"
+  ) {
+    const activeZ = getActiveFrictionZone(loadState.progress);
+    const nextZ = !activeZ ? getNextFrictionZone(loadState.progress) : null;
+    if (nextZ && nextZ.startProgress - loadState.progress <= 0.06) {
+      return {
+        text: `APPROACHING: ${nextZ.label}`,
+        textColor: "#67e8f9",
+        strokeRgb: "56, 189, 248",
+      };
+    }
+  }
+
+  // 6. General navigation info
+  if (typeof stormSystemState !== "undefined" && stormSystemState.inTempestEye) {
+    return {
+      text: "TEMPEST EYE \u2022 REDUCED WIND PRESSURE",
+      textColor: "#6ee7b7",
+      strokeRgb: "52, 211, 153",
+    };
+  }
+  if (tipState === "warning" || balStatus === "CAUTION") {
+    return {
+      text: "CAUTION \u2022 APPROACHING TILT LIMIT",
+      textColor: "#fde68a",
+      strokeRgb: "245, 158, 11",
+    };
+  }
+  if (typeof levelState !== "undefined" && levelState.targetReached) {
+    return {
+      text: "ALL 3 TARGETS COLLECTED \u2022 PROCEED TO FINISH",
+      textColor: "#6ee7b7",
+      strokeRgb: "52, 211, 153",
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Draws the single unified priority warning pill for Level 5.
+ */
+function drawLevel5PriorityWarningHUD(ctx, viewWidth) {
+  const alert = evaluateLevel5PriorityWarning();
+  if (!alert) {
+    return;
+  }
+
+  ctx.save();
+  const centerX = viewWidth * 0.5;
+  const pillW = Math.min(286, viewWidth - 36);
+  const pillH = 21;
+  const pillX = centerX - pillW * 0.5;
+  const pillY = 72;
+
+  ctx.fillStyle = "rgba(8, 14, 28, 0.92)";
+  ctx.strokeStyle = `rgba(${alert.strokeRgb}, 0.85)`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 10.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle urgency accent dot on the left side of the pill
+  ctx.fillStyle = `rgba(${alert.strokeRgb}, 0.95)`;
+  ctx.beginPath();
+  ctx.arc(pillX + 11, pillY + pillH * 0.5, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = alert.textColor;
+  ctx.font = '700 8.5px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(alert.text, centerX + 4, pillY + pillH * 0.5 + 0.5);
   ctx.restore();
 }
 
@@ -2227,6 +2467,18 @@ function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
  */
 function drawRouteScreen() {
   drawSharedNauticalEnvironment();
+
+  const isLevel5Screen =
+    typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 5;
+  if (
+    isLevel5Screen &&
+    (typeof finalVictoryState === "undefined" || !finalVictoryState.active)
+  ) {
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 10, 38, 0.16)";
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
+    ctx.restore();
+  }
 
   const stormsActive =
     typeof currentLevelConfig === "undefined" ||
@@ -2284,11 +2536,17 @@ function drawRouteScreen() {
   if (typeof drawStormHUD === "function") {
     drawStormHUD(ctx, viewWidth, elapsedTime);
   }
-  if (typeof drawTippingAndCollisionHUD === "function") {
-    drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
-  }
-  if (typeof drawLevelStatusHUD === "function") {
-    drawLevelStatusHUD(ctx, viewWidth);
+  const isLevel5 =
+    typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 5;
+  if (isLevel5) {
+    drawLevel5PriorityWarningHUD(ctx, viewWidth);
+  } else {
+    if (typeof drawTippingAndCollisionHUD === "function") {
+      drawTippingAndCollisionHUD(ctx, viewWidth, elapsedTime);
+    }
+    if (typeof drawLevelStatusHUD === "function") {
+      drawLevelStatusHUD(ctx, viewWidth);
+    }
   }
   drawLevelMetaHUD(ctx, viewWidth, viewHeight);
   if (typeof drawScoringHUD === "function") {
