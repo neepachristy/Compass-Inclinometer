@@ -336,6 +336,10 @@ function syncScreenButtons() {
       hideLockedLevelNotice();
     }
   }
+  const audioPanelEl = document.getElementById("audio-panel");
+  if (audioPanelEl && transitionPhase !== "idle") {
+    audioPanelEl.classList.add("is-hidden");
+  }
 }
 
 const LEVEL_SELECTOR_LABELS = {
@@ -1648,6 +1652,28 @@ function tracePolyline(points) {
 }
 
 /**
+ * Zero-allocation helper to trace centerline points within [startDist, endDist].
+ *
+ * @returns {number} Number of points traced.
+ */
+function traceCenterlineRange(centerline, startDist, endDist) {
+  let count = 0;
+  ctx.beginPath();
+  for (let i = 0; i < centerline.length; i++) {
+    const pt = centerline[i];
+    if (pt.distance >= startDist && pt.distance <= endDist) {
+      if (count === 0) {
+        ctx.moveTo(pt.x, pt.y);
+      } else {
+        ctx.lineTo(pt.x, pt.y);
+      }
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
  * Draws the playable switchback track surface with depth shadow,
  * maritime channel fill, subtle inner highlight, and dashed centerline.
  *
@@ -1703,12 +1729,8 @@ function drawTrackSurface(route, progressRange) {
       const localEnd = (clampedEnd - rangeStart) / rangeSpan;
       const startDist = localStart * route.totalLength;
       const endDist = localEnd * route.totalLength;
-      const zonePts = route.centerline.filter(
-        (pt) => pt.distance >= startDist && pt.distance <= endDist
-      );
-      if (zonePts.length >= 2) {
+      if (traceCenterlineRange(route.centerline, startDist, endDist) >= 2) {
         const isZero = zone.mode === "ZERO_FRICTION";
-        tracePolyline(zonePts);
         ctx.strokeStyle = isZero
           ? "rgba(34, 211, 238, 0.24)"
           : "rgba(245, 158, 11, 0.24)";
@@ -1733,16 +1755,12 @@ function drawTrackSurface(route, progressRange) {
   if (split && route.totalLength > 0) {
     const startDist = split.startProgress * route.totalLength;
     const endDist = split.endProgress * route.totalLength;
-    const splitPts = route.centerline.filter(
-      (pt) => pt.distance >= startDist && pt.distance <= endDist
-    );
-    if (splitPts.length >= 2) {
-      tracePolyline(splitPts);
+    if (traceCenterlineRange(route.centerline, startDist, endDist) >= 2) {
       ctx.strokeStyle = "rgba(4, 11, 24, 0.78)";
       ctx.lineWidth = 6;
       ctx.stroke();
 
-      tracePolyline(splitPts);
+      traceCenterlineRange(route.centerline, startDist, endDist);
       ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
       ctx.lineWidth = 2;
       ctx.setLineDash([10, 6]);
@@ -1958,10 +1976,7 @@ function drawBranchVisualOverlay(route, time) {
   } else {
     const startDist = br.startProgress * route.totalLength;
     const endDist = br.endProgress * route.totalLength;
-    const portPts = route.centerline.filter(
-      (pt) => pt.distance >= startDist && pt.distance <= endDist
-    );
-    tracePolyline(portPts);
+    traceCenterlineRange(route.centerline, startDist, endDist);
   }
   ctx.strokeStyle = branchAccent;
   ctx.lineWidth = 2.8;

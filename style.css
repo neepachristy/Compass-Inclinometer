@@ -96,6 +96,11 @@ body {
     font-size: 11px;
     letter-spacing: 1.5px;
   }
+
+  .level-selector {
+    max-width: calc(100vw - 112px);
+    gap: 6px;
+  }
 }
 
 .nautical-btn--back {
