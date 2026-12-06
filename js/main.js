@@ -27,6 +27,7 @@ let levelSelectorEl = null;
 let selectLevel1Btn = null;
 let selectLevel2Btn = null;
 let selectLevel3Btn = null;
+let selectLevel4Btn = null;
 
 // Active screen and smooth transition state
 let currentScreen = SCREEN_TITLE;
@@ -180,6 +181,28 @@ let ROUTE_GEOMETRY = buildRouteGeometry(
 );
 
 /**
+ * Finds the closest centerline point to (x, y) and returns its normalized progress.
+ */
+function findClosestCenterlineProgress(route, x, y) {
+  if (!route || !route.centerline || route.totalLength <= 0) {
+    return 0;
+  }
+  let bestDistSq = Infinity;
+  let bestDist = 0;
+  for (let i = 0; i < route.centerline.length; i++) {
+    const pt = route.centerline[i];
+    const dx = pt.x - x;
+    const dy = pt.y - y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestDist = pt.distance;
+    }
+  }
+  return bestDist / route.totalLength;
+}
+
+/**
  * Rebuilds ROUTE_GEOMETRY from the currently selected level configuration.
  */
 function rebuildRouteForActiveLevel() {
@@ -192,6 +215,37 @@ function rebuildRouteForActiveLevel() {
       ? cfg.trackHalfWidth
       : TRACK_HALF_WIDTH;
   ROUTE_GEOMETRY = buildRouteGeometry(points, 24, halfW);
+
+  if (
+    cfg &&
+    cfg.branchRoute &&
+    Array.isArray(cfg.branchRoute.starboardControlPoints)
+  ) {
+    const stbdGeom = buildRouteGeometry(
+      cfg.branchRoute.starboardControlPoints,
+      24,
+      halfW
+    );
+    const startProgress = findClosestCenterlineProgress(
+      ROUTE_GEOMETRY,
+      stbdGeom.startPoint.x,
+      stbdGeom.startPoint.y
+    );
+    const endProgress = findClosestCenterlineProgress(
+      ROUTE_GEOMETRY,
+      stbdGeom.finishPoint.x,
+      stbdGeom.finishPoint.y
+    );
+    ROUTE_GEOMETRY.starboardBranch = stbdGeom;
+    ROUTE_GEOMETRY.branchRoute = {
+      ...cfg.branchRoute,
+      startProgress,
+      endProgress,
+    };
+  } else {
+    ROUTE_GEOMETRY.starboardBranch = null;
+    ROUTE_GEOMETRY.branchRoute = null;
+  }
 }
 
 /**
@@ -289,6 +343,9 @@ function handleLevelSelect(levelId) {
   }
   if (selectLevel3Btn) {
     selectLevel3Btn.classList.toggle("is-active", levelId === 3);
+  }
+  if (selectLevel4Btn) {
+    selectLevel4Btn.classList.toggle("is-active", levelId === 4);
   }
 }
 
@@ -1465,8 +1522,9 @@ function tracePolyline(points) {
  * maritime channel fill, subtle inner highlight, and dashed centerline.
  *
  * @param {Object} route - Precomputed route geometry.
+ * @param {{startProgress: number, endProgress: number}} [progressRange] - Optional sub-route progress range.
  */
-function drawTrackSurface(route) {
+function drawTrackSurface(route, progressRange) {
   const trackWidth = route.halfWidth * 2;
 
   ctx.save();
@@ -1491,19 +1549,30 @@ function drawTrackSurface(route) {
   ctx.lineWidth = trackWidth * 0.52;
   ctx.stroke();
 
-  // Alternating friction-zone surface overlays (Level 3)
+  // Alternating friction-zone surface overlays (Levels 3 & 4)
   const zones =
     typeof currentLevelConfig !== "undefined" &&
     Array.isArray(currentLevelConfig.frictionZones)
       ? currentLevelConfig.frictionZones
       : null;
   if (zones && route.totalLength > 0) {
+    const rangeStart = progressRange ? progressRange.startProgress : 0;
+    const rangeEnd = progressRange ? progressRange.endProgress : 1;
+    const rangeSpan = Math.max(0.0001, rangeEnd - rangeStart);
+
     ctx.save();
     ctx.lineCap = "butt";
     for (let z = 0; z < zones.length; z++) {
       const zone = zones[z];
-      const startDist = zone.startProgress * route.totalLength;
-      const endDist = zone.endProgress * route.totalLength;
+      const clampedStart = Math.max(rangeStart, zone.startProgress);
+      const clampedEnd = Math.min(rangeEnd, zone.endProgress);
+      if (clampedEnd <= clampedStart) {
+        continue;
+      }
+      const localStart = (clampedStart - rangeStart) / rangeSpan;
+      const localEnd = (clampedEnd - rangeStart) / rangeSpan;
+      const startDist = localStart * route.totalLength;
+      const endDist = localEnd * route.totalLength;
       const zonePts = route.centerline.filter(
         (pt) => pt.distance >= startDist && pt.distance <= endDist
       );
@@ -1727,9 +1796,113 @@ function drawStartAndFinishMarkers(route, time) {
  * @param {Object} route - Precomputed route geometry.
  * @param {number} time - Elapsed animation time in seconds.
  */
+function drawBranchVisualOverlay(route, time) {
+  if (!route.starboardBranch || !route.branchRoute) {
+    return;
+  }
+
+  const br = route.branchRoute;
+  const branchChoice =
+    typeof loadState !== "undefined" && loadState.branchChoice
+      ? loadState.branchChoice
+      : "port";
+  const pulse = 0.5 + 0.5 * Math.sin(time * 3.0);
+
+  // Highlight active branch centerline
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (branchChoice === "starboard") {
+    tracePolyline(route.starboardBranch.centerline);
+  } else {
+    const startDist = br.startProgress * route.totalLength;
+    const endDist = br.endProgress * route.totalLength;
+    const portPts = route.centerline.filter(
+      (pt) => pt.distance >= startDist && pt.distance <= endDist
+    );
+    tracePolyline(portPts);
+  }
+  ctx.strokeStyle = `rgba(103, 232, 249, ${(0.38 + 0.24 * pulse).toFixed(3)})`;
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  // Draw fork & merge decision nodes
+  const nodes = [
+    { pt: route.starboardBranch.startPoint, label: "FORK Q/E", color: "#38bdf8" },
+    { pt: route.starboardBranch.finishPoint, label: "MERGE", color: "#facc15" },
+  ];
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    ctx.fillStyle = "rgba(4, 11, 24, 0.9)";
+    ctx.strokeStyle = n.color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(n.pt.x, n.pt.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '700 7.5px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(n.label).width + 8;
+    const labelY = i === 0 ? n.pt.y + 18 : n.pt.y - 18;
+    ctx.fillStyle = "rgba(4, 11, 24, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(n.pt.x - w * 0.5, labelY - 6.5, w, 13, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = n.color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(n.label, n.pt.x, labelY + 0.5);
+  }
+
+  // Branch callout tags near the middle of each branch
+  const portSample =
+    typeof sampleRouteAtDistance === "function"
+      ? sampleRouteAtDistance(route, ((br.startProgress + br.endProgress) * 0.38) * route.totalLength)
+      : null;
+  const stbdSample =
+    typeof sampleRouteAtDistance === "function"
+      ? sampleRouteAtDistance(route.starboardBranch, route.starboardBranch.totalLength * 0.28)
+      : null;
+
+  const branchTags = [
+    { sample: portSample, text: "PORT [Q]", active: branchChoice === "port", dy: -16 },
+    { sample: stbdSample, text: "STBD [E]", active: branchChoice === "starboard", dy: 16 },
+  ];
+  for (let i = 0; i < branchTags.length; i++) {
+    const tag = branchTags[i];
+    if (!tag.sample) continue;
+    ctx.font = '700 7.5px "Segoe UI", system-ui, sans-serif';
+    const tw = ctx.measureText(tag.text).width + 8;
+    const tx = tag.sample.x;
+    const ty = tag.sample.y + tag.dy;
+    ctx.fillStyle = tag.active ? "rgba(14, 42, 78, 0.94)" : "rgba(4, 11, 24, 0.82)";
+    ctx.strokeStyle = tag.active ? "#67e8f9" : "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(tx - tw * 0.5, ty - 6.5, tw, 13, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = tag.active ? "#67e8f9" : "rgba(203, 213, 225, 0.78)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tag.text, tx, ty + 0.5);
+  }
+
+  ctx.restore();
+}
+
 function drawSwitchbackRoute(route, time) {
+  if (route.starboardBranch && route.branchRoute) {
+    drawTrackSurface(route.starboardBranch, route.branchRoute);
+    drawRouteBoundaries(route.starboardBranch);
+  }
   drawTrackSurface(route);
   drawRouteBoundaries(route);
+  if (route.starboardBranch && route.branchRoute) {
+    drawDirectionIndicators(route.starboardBranch, time);
+    drawBranchVisualOverlay(route, time);
+  }
   drawDirectionIndicators(route, time);
   drawStartAndFinishMarkers(route, time);
 }
@@ -1850,6 +2023,93 @@ function drawTitleScreen() {
 }
 
 /**
+ * Draws a compact top-left HUD summary directly below the Balance & Plumb-Bob
+ * panel showing active level, difficulty, target badges (T1..T3), and branch status.
+ */
+function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
+  const cfg =
+    typeof getActiveLevelConfig === "function" ? getActiveLevelConfig() : null;
+  if (!cfg) {
+    return;
+  }
+
+  ctx.save();
+  const balLayout =
+    typeof getBalanceHUDLayout === "function"
+      ? getBalanceHUDLayout(viewWidth, viewHeight)
+      : { panelX: 22, panelY: 74, panelW: 196, panelH: 92, compact: false };
+
+  const compact = balLayout.compact;
+  const x = balLayout.panelX;
+  const y = balLayout.panelY + balLayout.panelH + (compact ? 6 : 8);
+  const panelW = balLayout.panelW;
+
+  const hasTargets =
+    typeof levelState !== "undefined" &&
+    Array.isArray(levelState.targets) &&
+    levelState.targets.length > 0;
+  const hasBranch = Boolean(cfg.branchRoute) && typeof loadState !== "undefined";
+
+  const titleText = `LVL ${cfg.id} • ${cfg.difficulty.toUpperCase()}`;
+  const branchText = hasBranch
+    ? `BRANCH: ${loadState.branchChoice === "starboard" ? "STBD [E]" : "PORT [Q]"}${
+        loadState.branchLocked ? " (LOCKED)" : ""
+      }`
+    : "";
+
+  const rowH = compact ? 15 : 17;
+  const rows = 1 + (hasTargets ? 1 : 0) + (hasBranch ? 1 : 0);
+  const panelH = (compact ? 6 : 8) + rows * rowH;
+
+  ctx.fillStyle = "rgba(5, 17, 36, 0.86)";
+  ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, panelW, panelH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 ${compact ? 8 : 8.5}px "Segoe UI", system-ui, sans-serif`;
+  ctx.fillStyle = "#fef3c7";
+  ctx.fillText(titleText, x + 10, y + (compact ? 11 : 12));
+
+  let curY = y + (compact ? 11 : 12) + rowH;
+  if (hasTargets) {
+    let badgeX = x + 10;
+    for (let i = 0; i < levelState.targets.length; i++) {
+      const t = levelState.targets[i];
+      const txt = t.reached ? `${t.label} \u2713` : t.label;
+      ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
+      const bw = ctx.measureText(txt).width + (compact ? 7 : 8);
+      ctx.fillStyle = t.reached
+        ? "rgba(52, 211, 153, 0.2)"
+        : "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = t.reached ? "#34d399" : "rgba(56, 189, 248, 0.65)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.roundRect(badgeX, curY - 6, bw, 12, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = t.reached ? "#34d399" : "#bae6fd";
+      ctx.fillText(txt, badgeX + (compact ? 3.5 : 4), curY + 0.5);
+      badgeX += bw + 4;
+    }
+    curY += rowH;
+  }
+
+  if (hasBranch) {
+    ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = loadState.branchLocked ? "#fde68a" : "#67e8f9";
+    ctx.fillText(branchText, x + 10, curY);
+  }
+
+  ctx.restore();
+}
+
+/**
  * Renders Screen 2: Route Screen (nautical map + winding switchback track,
  * continuous boundaries, direction indicators, and START/FINISH markers).
  */
@@ -1909,6 +2169,7 @@ function drawRouteScreen() {
   if (typeof drawLevelStatusHUD === "function") {
     drawLevelStatusHUD(ctx, viewWidth);
   }
+  drawLevelMetaHUD(ctx, viewWidth, viewHeight);
   if (typeof drawScoringHUD === "function") {
     drawScoringHUD(ctx, viewWidth, viewHeight);
   }
@@ -1990,6 +2251,7 @@ function initializeGameCanvas() {
   selectLevel1Btn = document.getElementById("select-level-1-btn");
   selectLevel2Btn = document.getElementById("select-level-2-btn");
   selectLevel3Btn = document.getElementById("select-level-3-btn");
+  selectLevel4Btn = document.getElementById("select-level-4-btn");
 
   if (!container) {
     console.error("Initialization failed: #game-container element not found.");
@@ -2021,6 +2283,9 @@ function initializeGameCanvas() {
   }
   if (selectLevel3Btn) {
     selectLevel3Btn.addEventListener("click", () => handleLevelSelect(3));
+  }
+  if (selectLevel4Btn) {
+    selectLevel4Btn.addEventListener("click", () => handleLevelSelect(4));
   }
   handleLevelSelect(1);
   syncScreenButtons();

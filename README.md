@@ -14,20 +14,20 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 │   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, Q/E, F, R) and mouse drag input handling
 │   ├── friction.js      # High-Friction & Zero-Friction movement profiles and HUD badge
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
-│   ├── levels.js        # Level 1, 2 & 3 configurations, multi-target objectives, and reset helpers
-│   ├── load.js          # Cargo load object, spline path following, acceleration/deceleration, and HUD
+│   ├── levels.js        # Level 1–4 configurations, branching/multi-target objectives, and reset helpers
+│   ├── load.js          # Cargo load object, spline & branch path following, acceleration/deceleration, and HUD
 │   ├── scoring.js       # Scoring foundation: SCORING_CONFIG, shared scoringState, and run lifecycle
 │   ├── scoring-logic.js # Timer, stable-movement points, combo streaks, mistake penalties, and 3-star logic
 │   ├── scoring-renderer.js # Route Screen Score/Timer/Combo/Stars HUD and Voyage Complete overlay
-│   ├── storm-physics.js # Storm transitions, patrol movement, dynamic gusts, wind shifts & torque
-│   ├── storm-renderer.js# Storm clouds, rain/gust streaks, wind vectors, shift warnings, and forecast HUD
-│   ├── storms.js        # Storm foundation, Western Squall & Eastern Gale definitions, and initStorms()
+│   ├── storm-physics.js # Storm transitions, patrol movement, dynamic gusts, wind shifts, surges & torque
+│   ├── storm-renderer.js# Storm clouds, rain/gust streaks, tidal surges, shift warnings, and forecast HUD
+│   ├── storms.js        # Storm & tidal surge definitions, dynamic telemetry, and initStorms()
 │   ├── tipping.js       # Cargo stability states (stable/warning/tipping/tipped), roll, drift, and recovery
-│   └── main.js          # Entry script, full-screen canvas, map, switchback route, and game loop
+│   └── main.js          # Entry script, full-screen canvas, map, switchback & forked routes, and game loop
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 16: Dynamic Declination Storms)
+## Current Status (Phase 17: Level 4 – Forked Tides)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -77,12 +77,13 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - `js/scoring-logic.js`: Computes elapsed run time, stable-movement points, combo multipliers (`x1`–`x5`), edge-detected mistake penalties, completion bonus, and 1–3 star evaluation.
   - `js/scoring-renderer.js`: Renders the bottom HUD bar (`SCORE`, timer, combo, stars), feedback banners, and the **VOYAGE COMPLETE** summary card (`R` to replay).
 
-- Levels 1, 2 & 3 (`js/levels.js`), selectable from the Title Screen (`LVL 1 • CALM HARBOR` default, `LVL 2 • DIVIDED CURRENTS`, `LVL 3 • NARROW PASSAGES`):
+- Levels 1, 2, 3 & 4 (`js/levels.js`), selectable from the Title Screen (`LVL 1 • CALM HARBOR` default, `LVL 2 • DIVIDED CURRENTS`, `LVL 3 • NARROW PASSAGES`, `LVL 4 • FORKED TIDES`):
   - **Level 1 (Beginner)**: Wide switchback (`trackHalfWidth: 26`), single `TARGET`, `HIGH FRICTION` start, forgiving balance (`22° / 36° / 48°`), storms disabled, and generous 3-star time (`<= 60s`).
   - **Level 2 (Moderate – Divided Currents)**: Split-lane switchback (`trackHalfWidth: 30`, `Q` Port `-13` / `E` Starboard `+13` lane switching), two independent targets (`T1` Port, `T2` Starboard) both required before `FINISH`, `HIGH`/`ZERO` friction switching (`F`), stricter balance (`17° / 29° / 42°`), storms disabled, and faster 3-star time (`<= 48s`).
   - **Level 3 (Advanced – Narrow Passages)**: Narrow switchback (`trackHalfWidth: 18`), two required targets (`T1` at `0.32`, `T2` at `0.72`), active moving storms (`Western Squall` & `Eastern Gale`), alternating friction zones (`0.18–0.36` Zero, `0.42–0.60` High, `0.66–0.84` Zero) with `F`-key preservation outside zones, strict balance (`14° / 24° / 36°`), and tight 3-star thresholds (`<= 42s`, `>= 82%` stability, `0` mistakes).
+  - **Level 4 (Master – Forked Tides)**: Tight branching switchback (`trackHalfWidth: 17`) splitting at the fork (`0.24`) into **Port (`Q`)** and **Starboard (`E`)** branches before rejoining at the merge (`0.74`). Branch selection locks while inside a branch to prevent mid-route jumping; players can reverse (`S`) back to the fork to traverse the other branch. Features three required targets (`T1` on Port branch, `T2` on Starboard branch, `T3` on the post-merge narrows), 3 dynamic storms (`Western Squall`, `Eastern Gale`, `Maelstrom Eddy`) plus 2 tidal cross-current surges (`Port Cross-Surge`, `Starboard Cross-Surge`), alternating friction zones (`0.14–0.24` High, `0.32–0.64` Zero across both branches, `0.78–0.90` High) with `F`-key preservation outside zones, strict balance (`12° / 21° / 32°`), and Master star thresholds (`3★ <= 52s, >= 84% stability, 0 mistakes`; `2★ <= 78s, >= 68% stability, <= 2 mistakes`).
 
-No Levels 4–5 or level unlocking are implemented yet.
+No Level 5 or level unlocking is implemented yet.
 
 ## How to Run
 
