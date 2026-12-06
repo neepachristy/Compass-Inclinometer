@@ -493,6 +493,7 @@ function initLevel(route, config) {
         x: sample.x + nx * offset,
         y: sample.y + ny * offset,
         reached: false,
+        collectPulseTimer: 0,
       });
     }
   }
@@ -519,6 +520,13 @@ function updateLevelObjective(deltaTime, load) {
       0,
       levelState.finishBlockedMessageTimer - safeDelta
     );
+  }
+
+  for (let i = 0; i < levelState.targets.length; i++) {
+    const t = levelState.targets[i];
+    if (t.collectPulseTimer > 0) {
+      t.collectPulseTimer = Math.max(0, t.collectPulseTimer - safeDelta * 1.15);
+    }
   }
 
   if (
@@ -558,6 +566,7 @@ function updateLevelObjective(deltaTime, load) {
     const dist = Math.hypot(cargoX - t.x, cargoY - t.y);
     if (dist <= t.captureRadius) {
       t.reached = true;
+      t.collectPulseTimer = 1.0;
       newlyReachedTarget = t;
     }
   }
@@ -600,20 +609,38 @@ function drawLevelTarget(ctx, time) {
 
     ctx.save();
 
+    // Expanding collection confirmation ripple
+    if (t.collectPulseTimer > 0) {
+      const p = t.collectPulseTimer;
+      const rippleR = 14 + (1 - p) * 26;
+      ctx.strokeStyle = `rgba(52, 211, 153, ${(p * 0.85).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, rippleR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     const glowRgb = reached ? "52, 211, 153" : "56, 189, 248";
-    const halo = ctx.createRadialGradient(x, y, 4, x, y, 24 + pulse * 4);
-    halo.addColorStop(0, `rgba(${glowRgb}, ${reached ? 0.35 : 0.45})`);
+    const halo = ctx.createRadialGradient(x, y, 4, x, y, 22 + (reached ? 0 : pulse * 3));
+    halo.addColorStop(0, `rgba(${glowRgb}, ${reached ? 0.22 : 0.42})`);
     halo.addColorStop(1, `rgba(${glowRgb}, 0)`);
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(x, y, 28, 0, Math.PI * 2);
+    ctx.arc(x, y, 25, 0, Math.PI * 2);
     ctx.fill();
+
+    // Crisp dark backing ring so target stands out cleanly over storms/routes
+    ctx.strokeStyle = "rgba(4, 11, 24, 0.88)";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(x, y, 12.5, 0, Math.PI * 2);
+    ctx.stroke();
 
     ctx.strokeStyle = reached ? "#34d399" : "#38bdf8";
     ctx.lineWidth = 1.6;
     ctx.setLineDash(reached ? [] : [5, 4]);
     ctx.beginPath();
-    ctx.arc(x, y, 13 + (reached ? 0 : pulse * 2.5), 0, Math.PI * 2);
+    ctx.arc(x, y, 12.5 + (reached ? 0 : pulse * 2), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 

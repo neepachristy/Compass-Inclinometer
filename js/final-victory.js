@@ -161,6 +161,19 @@ function drawFinalVictoryOverlay(ctx, viewWidth, viewHeight) {
   ctx.fillStyle = backdrop;
   ctx.fillRect(0, 0, viewWidth, viewHeight);
 
+  // Celebratory rotating golden compass halo behind card
+  ctx.save();
+  ctx.translate(viewWidth * 0.5, cardY + 28);
+  ctx.rotate(finalVictoryState.timer * 0.35);
+  ctx.strokeStyle = `rgba(250, 204, 21, ${(0.22 * p).toFixed(3)})`;
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([8, 10]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 146, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
   // Card housing
   ctx.shadowColor = "rgba(250, 204, 21, 0.32)";
   ctx.shadowBlur = 26;
