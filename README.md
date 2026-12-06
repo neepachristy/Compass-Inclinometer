@@ -19,15 +19,15 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 │   ├── scoring.js       # Scoring foundation: SCORING_CONFIG, shared scoringState, and run lifecycle
 │   ├── scoring-logic.js # Timer, stable-movement points, combo streaks, mistake penalties, and 3-star logic
 │   ├── scoring-renderer.js # Route Screen Score/Timer/Combo/Stars HUD and Voyage Complete overlay
-│   ├── storm-physics.js # Storm state transitions, patrol movement, and wind torque on balance
-│   ├── storm-renderer.js# Storm cloud visuals, rain/wind streaks, screen tint, and weather HUD
+│   ├── storm-physics.js # Storm transitions, patrol movement, dynamic gusts, wind shifts & torque
+│   ├── storm-renderer.js# Storm clouds, rain/gust streaks, wind vectors, shift warnings, and forecast HUD
 │   ├── storms.js        # Storm foundation, Western Squall & Eastern Gale definitions, and initStorms()
 │   ├── tipping.js       # Cargo stability states (stable/warning/tipping/tipped), roll, drift, and recovery
 │   └── main.js          # Entry script, full-screen canvas, map, switchback route, and game loop
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 15: Level 3 – Narrow Passages)
+## Current Status (Phase 16: Dynamic Declination Storms)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -67,10 +67,10 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - `checkRouteBoundaryCollision(...)` checks both the cargo vessel's oriented hull vertices and hull-edge intersections against `ROUTE_GEOMETRY.leftBoundary` and `ROUTE_GEOMETRY.rightBoundary`, rendering pulsing contact markers on boundary hits.
   - `updateTippingMechanics(...)` reuses `balanceState.balanceStatus`, `inclinationAngle`, and balance thresholds to drive gradual tipping (`stable`, `warning`, `tipping`, `tipped`), lateral drift, hull roll, alert HUD feedback, and smooth recovery when stability is restored.
 
-- Weather & Declination Storms (`js/storms.js`, `js/storm-physics.js`, `js/storm-renderer.js`), active on the Route Screen:
-  - `js/storms.js`: Defines `Western Squall` and `Eastern Gale` patrol hazards, shared `stormSystemState`, and `initStorms(route)`.
-  - `js/storm-physics.js`: Manages `warning`/`active`/`clearing` transitions, smooth patrol movement, and environmental wind torque applied to `balanceState.inclinationAngle` and `inclinometerState.angle`.
-  - `js/storm-renderer.js`: Renders layered storm clouds, rain/wind streaks, patrol chevrons, atmospheric darkening, and top-center weather HUD alerts.
+- Dynamic Declination Storms (`js/storms.js`, `js/storm-physics.js`, `js/storm-renderer.js`), active on Level 3 (`stormsEnabled: true`, `id === 3`):
+  - `js/storms.js`: Defines `Western Squall` and `Eastern Gale` patrol hazards, gust/shift cycle timings, shared `stormSystemState` telemetry, and `initStorms(route)` reset.
+  - `js/storm-physics.js`: Drives `warning`/`active`/`clearing` cycles, deterministic periodic wind gusts (`+35%` peak), gradual wind-direction shifts (`2.2s` advance warning, smooth slew), and Level 3 route-progress difficulty scaling (`1.0x`–`1.35x`) applied to `balanceState` and `inclinometerState`.
+  - `js/storm-renderer.js`: Renders storm clouds, gust-boosted rain streaks, wind-direction arrows, pulsing amber shift-warning rings, atmospheric tint, and a compact Storm Forecast HUD (phase countdown, wind direction/intensity %, and gust/shift alerts). Levels 1 & 2 continue suppressing storms cleanly.
 
 - Scoring, Timer, Stars & Combo System (`js/scoring.js`, `js/scoring-logic.js`, `js/scoring-renderer.js`), active during Route Screen runs:
   - `js/scoring.js`: Holds `SCORING_CONFIG`, `scoringState`, and run lifecycle helpers (`initScoring`, `startScoringRun`, `stopScoringRun`).
