@@ -234,44 +234,73 @@ function drawStorms(ctx, time) {
         eye.y,
         eye.outerRadius
       );
-      vortexGrad.addColorStop(0, "rgba(14, 116, 144, 0.08)");
-      vortexGrad.addColorStop(0.35, "rgba(15, 23, 42, 0.56)");
-      vortexGrad.addColorStop(0.75, "rgba(30, 41, 59, 0.48)");
+      vortexGrad.addColorStop(0, "rgba(16, 185, 129, 0.12)");
+      vortexGrad.addColorStop(0.32, "rgba(14, 116, 144, 0.28)");
+      vortexGrad.addColorStop(0.66, "rgba(88, 28, 135, 0.24)");
+      vortexGrad.addColorStop(0.88, "rgba(15, 23, 42, 0.36)");
       vortexGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
       ctx.fillStyle = vortexGrad;
       ctx.beginPath();
       ctx.arc(eye.x, eye.y, eye.outerRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Multiple rotating storm bands
+      // Three distinct rotating vortex layers (cyan inner, indigo-violet mid, deep blue outer)
+      const bandColors = eye.windShiftWarning
+        ? [
+            "rgba(251, 191, 36, 0.52)",
+            "rgba(249, 115, 22, 0.42)",
+            "rgba(251, 191, 36, 0.32)",
+          ]
+        : [
+            "rgba(103, 232, 249, 0.42)",
+            "rgba(167, 139, 250, 0.34)",
+            "rgba(56, 189, 248, 0.26)",
+          ];
       for (let b = 0; b < 3; b++) {
-        const bandR = eye.eyeRadius + 16 + b * 28;
-        ctx.strokeStyle = eye.windShiftWarning
-          ? "rgba(251, 191, 36, 0.62)"
-          : "rgba(56, 189, 248, 0.45)";
-        ctx.lineWidth = 2.0;
-        for (let a = 0; a < 4; a++) {
-          const sa = spin * (1 + b * 0.2) + a * (Math.PI * 0.5) + b * 0.4;
+        const bandR = eye.eyeRadius + 18 + b * 27;
+        ctx.strokeStyle = bandColors[b];
+        ctx.lineWidth = b === 0 ? 1.8 : 1.5;
+        for (let a = 0; a < 3; a++) {
+          const sa = spin * (1.15 - b * 0.16) + a * ((Math.PI * 2) / 3) + b * 0.65;
           ctx.beginPath();
-          ctx.arc(eye.x, eye.y, bandR, sa, sa + 0.9);
+          ctx.arc(eye.x, eye.y, bandR, sa, sa + 0.92);
           ctx.stroke();
         }
       }
 
-      // Safer central eye boundary
-      ctx.strokeStyle = "rgba(52, 211, 153, 0.72)";
-      ctx.lineWidth = 1.6;
+      // Rotating wind-direction chevrons on the outer wall
+      for (let w = 0; w < 2; w++) {
+        const wa = spin * 0.75 + w * Math.PI;
+        const wr = eye.outerRadius - 14;
+        const wx = eye.x + Math.cos(wa) * wr;
+        const wy = eye.y + Math.sin(wa) * wr;
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(wa + (spinDir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5));
+        ctx.strokeStyle = eye.windShiftWarning ? "#fde047" : "#67e8f9";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, -3.5);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(-4, 3.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // High-contrast safer central eye boundary
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.82)";
+      ctx.lineWidth = 1.7;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
       ctx.arc(eye.x, eye.y, eye.eyeRadius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.font = '700 7.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = "rgba(167, 243, 208, 0.9)";
+      ctx.font = '700 7px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "rgba(167, 243, 208, 0.86)";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("TEMPEST EYE", eye.x, eye.y - eye.eyeRadius + 10);
+      ctx.fillText("SAFE EYE", eye.x, eye.y - eye.eyeRadius - 8);
       ctx.restore();
     }
   }

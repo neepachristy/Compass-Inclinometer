@@ -195,11 +195,11 @@ function drawSeaHazards(ctx, time) {
     const h = seaHazardState.hazards[i];
     const pulse = 0.5 + 0.5 * Math.sin(time * 5.0 + i * 1.3);
 
-    // Subtle danger halo
-    ctx.strokeStyle = `rgba(248, 113, 113, ${(0.35 + 0.35 * pulse).toFixed(3)})`;
+    // Restrained steady danger outline
+    ctx.strokeStyle = "rgba(248, 113, 113, 0.44)";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(h.x, h.y, h.radius + 3 + pulse * 2, 0, Math.PI * 2);
+    ctx.arc(h.x, h.y, h.radius + 2.5, 0, Math.PI * 2);
     ctx.stroke();
 
     if (h.kind === "buoy") {

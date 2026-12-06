@@ -224,31 +224,31 @@ function drawPassageEvents(ctx, time) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Compact gate status pill
-    const sec = Math.max(1, Math.ceil(p.timer));
-    const tag = isClosed
-      ? `CLOSED ${sec}s`
-      : isWarning
-      ? `CLOSING ${sec}s`
-      : isClosing
-      ? "LOCKING"
-      : "GATE OPEN";
+    // Only show gate countdown pill when WARNING, CLOSING, or CLOSED
+    if (isWarning || isClosing || isClosed) {
+      const sec = Math.max(1, Math.ceil(p.timer));
+      const tag = isClosed
+        ? `CLOSED ${sec}s`
+        : isWarning
+        ? `CLOSING ${sec}s`
+        : "LOCKING";
 
-    ctx.font = '700 7.5px "Segoe UI", system-ui, sans-serif';
-    const w = ctx.measureText(tag).width + 8;
-    const ly = p.y - 18;
-    ctx.fillStyle = "rgba(4, 11, 24, 0.9)";
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(p.x - w * 0.5, ly - 6, w, 12, 3);
-    ctx.fill();
-    ctx.stroke();
+      ctx.font = '700 7.5px "Segoe UI", system-ui, sans-serif';
+      const w = ctx.measureText(tag).width + 8;
+      const ly = p.y - 17;
+      ctx.fillStyle = "rgba(4, 11, 24, 0.9)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(p.x - w * 0.5, ly - 6, w, 12, 3);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = color;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(tag, p.x, ly + 0.5);
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tag, p.x, ly + 0.5);
+    }
   }
   ctx.restore();
 }

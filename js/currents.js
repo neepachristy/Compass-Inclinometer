@@ -194,42 +194,45 @@ function drawCurrents(ctx, time) {
     const spin = time * 2.2 * (z.effectiveDirection >= 0 ? 1 : -1);
 
     const grad = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, r);
-    grad.addColorStop(0, "rgba(34, 211, 238, 0.24)");
-    grad.addColorStop(0.65, "rgba(14, 116, 144, 0.16)");
+    grad.addColorStop(0, "rgba(34, 211, 238, 0.2)");
+    grad.addColorStop(0.65, "rgba(14, 116, 144, 0.12)");
     grad.addColorStop(1, "rgba(14, 116, 144, 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(z.x, z.y, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotating circular swirl arcs
-    for (let ring = 0; ring < 2; ring++) {
-      const rr = r * (0.52 + ring * 0.32);
-      ctx.strokeStyle = z.reversalWarning
-        ? "rgba(251, 191, 36, 0.72)"
-        : "rgba(103, 232, 249, 0.58)";
-      ctx.lineWidth = 1.5;
-      for (let a = 0; a < 3; a++) {
-        const startA = spin + a * ((Math.PI * 2) / 3) + ring * 0.6;
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, rr, startA, startA + 1.15);
-        ctx.stroke();
-      }
+    // Subtle rotating circular swirl ring (2 clean arcs)
+    const rr = r * 0.76;
+    ctx.strokeStyle = z.reversalWarning
+      ? "rgba(251, 191, 36, 0.68)"
+      : "rgba(103, 232, 249, 0.5)";
+    ctx.lineWidth = 1.4;
+    for (let a = 0; a < 2; a++) {
+      const startA = spin + a * Math.PI;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, rr, startA, startA + 1.15);
+      ctx.stroke();
     }
 
-    // Center direction chevron
+    // Traveling directional water-flow chevrons
+    const dir = z.direction >= 0 ? 1 : -1;
+    const flowPhase = (time * 1.15) % 1;
     ctx.save();
     ctx.translate(z.x, z.y);
     ctx.strokeStyle = z.reversalWarning ? "#fde047" : "#67e8f9";
-    ctx.lineWidth = 1.6;
-    const dir = z.direction >= 0 ? 1 : -1;
-    ctx.beginPath();
-    ctx.moveTo(-7 * dir, 0);
-    ctx.lineTo(7 * dir, 0);
-    ctx.moveTo(2 * dir, -4);
-    ctx.lineTo(7 * dir, 0);
-    ctx.lineTo(2 * dir, 4);
-    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    for (let c = 0; c < 2; c++) {
+      const t = (flowPhase + c * 0.5) % 1;
+      const fx = (-12 + t * 24) * dir;
+      const alpha = Math.sin(t * Math.PI);
+      ctx.globalAlpha = Math.max(0.15, alpha * 0.9);
+      ctx.beginPath();
+      ctx.moveTo(fx - 4 * dir, -4);
+      ctx.lineTo(fx + 2 * dir, 0);
+      ctx.lineTo(fx - 4 * dir, 4);
+      ctx.stroke();
+    }
     ctx.restore();
   }
   ctx.restore();
