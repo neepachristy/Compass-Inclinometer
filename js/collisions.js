@@ -180,8 +180,23 @@ function checkRouteBoundaryCollision(route, load, lateralOffset = 0) {
     ? Math.max(0, Math.min(1, load.progress))
     : 0;
 
-  const totalPts = route.centerline.length;
-  const approxIdx = Math.round(safeProgress * (totalPts - 1));
+  let activeRoute = route;
+  let activeProgress = safeProgress;
+  const br = route.branchRoute;
+  if (
+    br &&
+    load.branchChoice === "starboard" &&
+    isValidRouteGeometry(route.starboardBranch) &&
+    safeProgress > br.startProgress &&
+    safeProgress < br.endProgress
+  ) {
+    activeRoute = route.starboardBranch;
+    const span = Math.max(0.0001, br.endProgress - br.startProgress);
+    activeProgress = Math.max(0, Math.min(1, (safeProgress - br.startProgress) / span));
+  }
+
+  const totalPts = activeRoute.centerline.length;
+  const approxIdx = Math.round(activeProgress * (totalPts - 1));
   const startIdx = Math.max(0, approxIdx - LOCAL_SEARCH_WINDOW);
   const endIdx = Math.min(totalPts - 2, approxIdx + LOCAL_SEARCH_WINDOW);
 
@@ -199,16 +214,16 @@ function checkRouteBoundaryCollision(route, load, lateralOffset = 0) {
     const fp = footprint[p];
 
     for (let i = startIdx; i <= endIdx; i++) {
-      const la = route.leftBoundary[i];
-      const lb = route.leftBoundary[i + 1];
+      const la = activeRoute.leftBoundary[i];
+      const lb = activeRoute.leftBoundary[i + 1];
       const leftHit = closestPointOnSegment(fp.x, fp.y, la.x, la.y, lb.x, lb.y);
       if (leftHit.distSq < minLeftDistSq) {
         minLeftDistSq = leftHit.distSq;
         bestLeftPt = { x: leftHit.x, y: leftHit.y };
       }
 
-      const ra = route.rightBoundary[i];
-      const rb = route.rightBoundary[i + 1];
+      const ra = activeRoute.rightBoundary[i];
+      const rb = activeRoute.rightBoundary[i + 1];
       const rightHit = closestPointOnSegment(fp.x, fp.y, ra.x, ra.y, rb.x, rb.y);
       if (rightHit.distSq < minRightDistSq) {
         minRightDistSq = rightHit.distSq;
@@ -224,8 +239,8 @@ function checkRouteBoundaryCollision(route, load, lateralOffset = 0) {
 
     for (let i = startIdx; i <= endIdx; i++) {
       if (!leftEdgeHitPt) {
-        const la = route.leftBoundary[i];
-        const lb = route.leftBoundary[i + 1];
+        const la = activeRoute.leftBoundary[i];
+        const lb = activeRoute.leftBoundary[i + 1];
         const hitL = segmentsIntersect(h1.x, h1.y, h2.x, h2.y, la.x, la.y, lb.x, lb.y);
         if (hitL.intersects) {
           leftEdgeHitPt = { x: hitL.x, y: hitL.y };
@@ -233,8 +248,8 @@ function checkRouteBoundaryCollision(route, load, lateralOffset = 0) {
       }
 
       if (!rightEdgeHitPt) {
-        const ra = route.rightBoundary[i];
-        const rb = route.rightBoundary[i + 1];
+        const ra = activeRoute.rightBoundary[i];
+        const rb = activeRoute.rightBoundary[i + 1];
         const hitR = segmentsIntersect(h1.x, h1.y, h2.x, h2.y, ra.x, ra.y, rb.x, rb.y);
         if (hitR.intersects) {
           rightEdgeHitPt = { x: hitR.x, y: hitR.y };

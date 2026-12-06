@@ -168,6 +168,51 @@ function drawStorms(ctx, time) {
     ctx.stroke();
     ctx.restore();
   }
+
+  // Draw Level 4 tidal cross-current surges
+  if (Array.isArray(stormSystemState.surges)) {
+    for (let s = 0; s < stormSystemState.surges.length; s++) {
+      const surge = stormSystemState.surges[s];
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3.8 + s * 1.9);
+      const r = surge.radius;
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(surge.x, surge.y, 2, surge.x, surge.y, r);
+      grad.addColorStop(0, "rgba(34, 211, 238, 0.24)");
+      grad.addColorStop(0.7, "rgba(251, 191, 36, 0.12)");
+      grad.addColorStop(1, "rgba(34, 211, 238, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(surge.x, surge.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(251, 191, 36, ${(0.42 + 0.35 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(surge.x, surge.y, r - 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Cross-current directional arrow perpendicular to route tangent
+      const nx = -surge.ty * surge.windDirection;
+      const ny = surge.tx * surge.windDirection;
+      const angle = Math.atan2(ny, nx);
+      ctx.translate(surge.x, surge.y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = "#67e8f9";
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(8, 0);
+      ctx.moveTo(3, -4);
+      ctx.lineTo(8, 0);
+      ctx.lineTo(3, 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   ctx.restore();
 }
 

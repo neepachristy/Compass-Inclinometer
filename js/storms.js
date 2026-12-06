@@ -53,9 +53,53 @@ const STORM_DEFINITIONS = [
   },
 ];
 
+// Additional Level 4 storm & tidal cross-current surge hazards
+const LEVEL_4_EXTRA_STORM = {
+  id: "maelstrom-eddy",
+  name: "Maelstrom Eddy",
+  initialProgress: 0.78,
+  minProgress: 0.62,
+  maxProgress: 0.92,
+  moveSpeed: 0.034,
+  radius: 56,
+  windDirection: 1,
+  maxWindForce: 18,
+  warningDuration: 4.0,
+  activeDuration: 9.5,
+  clearingDuration: 3.5,
+  initialState: STORM_STATE_WARNING,
+  initialTimer: 1.8,
+  gustCycleSeconds: 5.0,
+  gustDurationSeconds: 1.9,
+  shiftCycleSeconds: 6.5,
+  shiftWarningSeconds: 2.2,
+};
+
+const LEVEL_4_SURGE_DEFINITIONS = [
+  {
+    id: "port-cross-surge",
+    name: "Port Cross-Surge",
+    progress: 0.6,
+    branch: "port",
+    radius: 34,
+    windDirection: 1,
+    maxForce: 11,
+  },
+  {
+    id: "stbd-cross-surge",
+    name: "Starboard Cross-Surge",
+    progress: 0.36,
+    branch: "starboard",
+    radius: 34,
+    windDirection: -1,
+    maxForce: 11,
+  },
+];
+
 // Shared storm system state (reused by storm-physics.js and storm-renderer.js)
 const stormSystemState = {
   storms: [],
+  surges: [],
   overallStatus: "CALM", // "CALM" | "WARNING" | "ACTIVE" | "CLEARING"
   cargoInStorm: false,
   cargoNearStorm: false,
@@ -81,6 +125,7 @@ const stormSystemState = {
  */
 function initStorms(route) {
   stormSystemState.storms = [];
+  stormSystemState.surges = [];
   stormSystemState.overallStatus = "CALM";
   stormSystemState.cargoInStorm = false;
   stormSystemState.cargoNearStorm = false;
@@ -102,8 +147,14 @@ function initStorms(route) {
     return;
   }
 
-  for (let i = 0; i < STORM_DEFINITIONS.length; i++) {
-    const def = STORM_DEFINITIONS[i];
+  const isLevel4 =
+    typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 4;
+  const activeDefs = isLevel4
+    ? [...STORM_DEFINITIONS, LEVEL_4_EXTRA_STORM]
+    : STORM_DEFINITIONS;
+
+  for (let i = 0; i < activeDefs.length; i++) {
+    const def = activeDefs[i];
     const progress = Math.max(def.minProgress, Math.min(def.maxProgress, def.initialProgress));
     const sample =
       typeof sampleRouteAtDistance === "function"
@@ -142,5 +193,30 @@ function initStorms(route) {
       tx: sample.tx,
       ty: sample.ty,
     });
+  }
+
+  if (isLevel4) {
+    for (let i = 0; i < LEVEL_4_SURGE_DEFINITIONS.length; i++) {
+      const sDef = LEVEL_4_SURGE_DEFINITIONS[i];
+      const sample =
+        typeof sampleRouteForBranch === "function"
+          ? sampleRouteForBranch(route, sDef.progress, sDef.branch)
+          : typeof sampleRouteAtDistance === "function"
+          ? sampleRouteAtDistance(route, sDef.progress * route.totalLength)
+          : { x: 0, y: 0, tx: 1, ty: 0 };
+      stormSystemState.surges.push({
+        id: sDef.id,
+        name: sDef.name,
+        progress: sDef.progress,
+        branch: sDef.branch,
+        radius: sDef.radius,
+        windDirection: sDef.windDirection,
+        maxForce: sDef.maxForce,
+        x: sample.x,
+        y: sample.y,
+        tx: sample.tx,
+        ty: sample.ty,
+      });
+    }
   }
 }

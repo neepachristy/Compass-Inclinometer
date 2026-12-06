@@ -130,7 +130,8 @@ function updateStorms(deltaTime, route, load, balance) {
 
   const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
   const dynamicEnabled =
-    typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 3;
+    typeof currentLevelConfig !== "undefined" &&
+    (currentLevelConfig.id === 3 || currentLevelConfig.id === 4);
 
   const cargoProgress =
     load && Number.isFinite(load.progress)
@@ -217,6 +218,30 @@ function updateStorms(deltaTime, route, load, balance) {
           falloff *
           stateFactor;
         totalWindRate += windRate;
+      }
+    }
+  }
+
+  // Evaluate fixed-position tidal cross-current surges (Level 4)
+  if (
+    Array.isArray(stormSystemState.surges) &&
+    stormSystemState.surges.length > 0 &&
+    load &&
+    Number.isFinite(load.x) &&
+    Number.isFinite(load.y)
+  ) {
+    for (let s = 0; s < stormSystemState.surges.length; s++) {
+      const surge = stormSystemState.surges[s];
+      const dist = Math.hypot(load.x - surge.x, load.y - surge.y);
+      if (dist <= surge.radius) {
+        const falloff = Math.max(0, 1 - dist / surge.radius);
+        totalWindRate += surge.windDirection * surge.maxForce * falloff;
+        nearStorm = true;
+        if (!activeName) {
+          activeName = surge.name;
+          dominantDir = surge.windDirection;
+          dominantEffectiveDir = surge.windDirection;
+        }
       }
     }
   }
