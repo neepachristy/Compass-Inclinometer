@@ -235,14 +235,17 @@ function handleMouseMove(event) {
     return;
   }
 
-  // Show pointer cursor over VOYAGE COMPLETE "BACK TO MAP" text
+  // Show pointer cursor over VOYAGE COMPLETE or TEMPEST CONQUERED action buttons
   if (typeof scoringState !== "undefined" && scoringState.runFinished) {
+    const overVictoryBtn =
+      typeof isPointInFinalVictoryButton === "function" &&
+      isPointInFinalVictoryButton(worldPt.x, worldPt.y, viewWidth, viewHeight);
     const overBackText =
       typeof isPointInRouteCompletionBackButton === "function" &&
       isPointInRouteCompletionBackButton(worldPt.x, worldPt.y, viewWidth, viewHeight);
     controlState.isHoveringControl = false;
     controlState.hoverTarget = null;
-    canvas.style.cursor = overBackText ? "pointer" : "default";
+    canvas.style.cursor = overVictoryBtn || overBackText ? "pointer" : "default";
     return;
   }
 

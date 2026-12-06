@@ -98,6 +98,24 @@ function getFinalVictoryButtonRects(viewWidth, viewHeight) {
   };
 }
 
+function isPointInFinalVictoryButton(worldX, worldY, viewWidth, viewHeight) {
+  if (!finalVictoryState.active) {
+    return false;
+  }
+  const { replayRect, mapRect } = getFinalVictoryButtonRects(viewWidth, viewHeight);
+  const inReplay =
+    worldX >= replayRect.x &&
+    worldX <= replayRect.x + replayRect.width &&
+    worldY >= replayRect.y &&
+    worldY <= replayRect.y + replayRect.height;
+  const inMap =
+    worldX >= mapRect.x &&
+    worldX <= mapRect.x + mapRect.width &&
+    worldY >= mapRect.y &&
+    worldY <= mapRect.y + mapRect.height;
+  return inReplay || inMap;
+}
+
 /**
  * Handles clicks inside the TEMPEST CONQUERED overlay buttons.
  *

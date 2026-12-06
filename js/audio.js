@@ -393,6 +393,22 @@ function initAudioSystem() {
   window.addEventListener("pointerdown", onFirstGesture, { once: true });
   window.addEventListener("keydown", onFirstGesture, { once: true });
 
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopMusicLoop();
+      if (audioState.ctx && audioState.ctx.state === "running") {
+        audioState.ctx.suspend().catch(() => {});
+      }
+    } else if (audioState.unlocked) {
+      if (audioState.ctx && audioState.ctx.state === "suspended") {
+        audioState.ctx.resume().catch(() => {});
+      }
+      if (audioState.onRouteScreen && audioState.prefs.musicEnabled) {
+        startMusicLoop();
+      }
+    }
+  });
+
   const toggleBtn = document.getElementById("audio-toggle-btn");
   const panel = document.getElementById("audio-panel");
   const musicBtn = document.getElementById("audio-music-btn");
