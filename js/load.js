@@ -21,9 +21,51 @@ const loadState = {
   laneChoice: 0, // -1 = Port (Q), +1 = Starboard (E), 0 = Center
   laneOffset: 0, // Current smoothed lateral lane offset
   targetLaneOffset: 0,
+  branchChoice: "port", // "port" (Q) | "starboard" (E) for branching routes
+  branchLocked: false, // True while cargo is committed inside a branch
   status: "STOPPED", // "MOVING" | "STOPPED"
   activeInput: 0, // 1 = W held, -1 = S held, 0 = none
 };
+
+/**
+ * Returns true if the active level has a branching route and the cargo is
+ * currently inside the forked section (where branch switching is locked).
+ *
+ * @param {number} progress - Normalized route progress in [0, 1].
+ * @returns {boolean}
+ */
+function isCargoInsideBranch(progress) {
+  if (
+    typeof currentLevelConfig === "undefined" ||
+    !currentLevelConfig.branchRoute
+  ) {
+    return false;
+  }
+  const br =
+    typeof ROUTE_GEOMETRY !== "undefined" && ROUTE_GEOMETRY.branchRoute
+      ? ROUTE_GEOMETRY.branchRoute
+      : currentLevelConfig.branchRoute;
+  return progress > br.startProgress + 0.012 && progress < br.endProgress - 0.012;
+}
+
+/**
+ * Sets the desired branch ("port" or "starboard") for branching-route levels
+ * when the cargo is outside the committed fork section.
+ *
+ * @param {number} side - -1 for Port (Q) or +1 for Starboard (E).
+ */
+function setBranchChoice(side) {
+  if (
+    typeof currentLevelConfig === "undefined" ||
+    !currentLevelConfig.branchRoute
+  ) {
+    return;
+  }
+  if (isCargoInsideBranch(loadState.progress)) {
+    return;
+  }
+  loadState.branchChoice = side < 0 ? "port" : "starboard";
+}
 
 /**
  * Sets the desired split-lane choice (-1 Port, +1 Starboard) for split-lane levels.
@@ -95,6 +137,36 @@ function sampleRouteAtDistance(route, targetDistance) {
 }
 
 /**
+ * Samples position and unit tangent at normalized progress [0, 1], routing
+ * onto the Starboard branch geometry when selected inside a forked section.
+ *
+ * @param {Object} route - Precomputed ROUTE_GEOMETRY.
+ * @param {number} progress - Normalized route progress in [0, 1].
+ * @param {string} [branchChoice="port"] - "port" or "starboard".
+ * @returns {{x: number, y: number, tx: number, ty: number, distance: number}}
+ */
+function sampleRouteForBranch(route, progress, branchChoice = "port") {
+  const clampedProgress = Math.max(0, Math.min(1, progress));
+  const br = route && route.branchRoute ? route.branchRoute : null;
+  if (
+    br &&
+    branchChoice === "starboard" &&
+    route.starboardBranch &&
+    route.starboardBranch.totalLength > 0 &&
+    clampedProgress > br.startProgress &&
+    clampedProgress < br.endProgress
+  ) {
+    const span = Math.max(0.0001, br.endProgress - br.startProgress);
+    const localProgress = (clampedProgress - br.startProgress) / span;
+    return sampleRouteAtDistance(
+      route.starboardBranch,
+      localProgress * route.starboardBranch.totalLength
+    );
+  }
+  return sampleRouteAtDistance(route, clampedProgress * route.totalLength);
+}
+
+/**
  * Initializes the cargo load at the START point of the route geometry.
  *
  * @param {Object} route - Precomputed route geometry.
@@ -111,6 +183,8 @@ function initLoad(route) {
   loadState.laneChoice = 0;
   loadState.laneOffset = 0;
   loadState.targetLaneOffset = 0;
+  loadState.branchChoice = "port";
+  loadState.branchLocked = false;
   loadState.status = "STOPPED";
   loadState.activeInput = 0;
 
@@ -199,9 +273,14 @@ function updateLoad(deltaTime, route) {
 
   loadState.distance = nextDistance;
   loadState.progress = nextDistance / route.totalLength;
+  loadState.branchLocked = isCargoInsideBranch(loadState.progress);
 
-  // Sample world position and tangent rotation from route geometry
-  const sample = sampleRouteAtDistance(route, nextDistance);
+  // Sample world position and tangent rotation from active route/branch geometry
+  const sample = sampleRouteForBranch(
+    route,
+    loadState.progress,
+    loadState.branchChoice
+  );
   loadState.x = sample.x;
   loadState.y = sample.y;
   loadState.rotation = Math.atan2(sample.ty, sample.tx);
@@ -431,7 +510,11 @@ function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
   // Subtle bottom-center controls legend
   const hasSplitLane =
     typeof currentLevelConfig !== "undefined" && Boolean(currentLevelConfig.splitLane);
-  const legendText = hasSplitLane
+  const hasBranchRoute =
+    typeof currentLevelConfig !== "undefined" && Boolean(currentLevelConfig.branchRoute);
+  const legendText = hasBranchRoute
+    ? "Q / E: Port/Stbd Branch   \u2022   \u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode"
+    : hasSplitLane
     ? "Q / E: Port/Stbd Lane   \u2022   \u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode"
     : "\u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode   \u2022   Drag Instrument";
   ctx.textAlign = "center";

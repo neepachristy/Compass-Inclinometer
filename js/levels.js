@@ -183,10 +183,107 @@ const LEVEL_3_CONFIG = {
   ],
 };
 
+const LEVEL_4_CONFIG = {
+  id: 4,
+  name: "Chart 04: Forked Tides",
+  difficulty: "Master",
+  // Main trunk + Port branch centerline from START through Fork (0.24) and Merge (0.74) to FINISH
+  routeControlPoints: [
+    { x: 94, y: 540 },  // START: Southwest Channel
+    { x: 224, y: 526 }, // South Strait
+    { x: 292, y: 452 }, // Fork Decision Point (progress ~0.24)
+    { x: 236, y: 342 }, // Port Branch: West Shoal
+    { x: 256, y: 214 }, // Port Branch: Northwest Bend
+    { x: 386, y: 156 }, // Port Branch: Northern Basin
+    { x: 516, y: 204 }, // Port Branch: Northeast Approach
+    { x: 546, y: 312 }, // Merge Point (progress ~0.74)
+    { x: 632, y: 374 }, // Post-Merge Reef Narrows
+    { x: 726, y: 322 }, // FINISH: East Harbor
+  ],
+  trackHalfWidth: 17, // Tight 34px channel
+  splitLane: null,
+  branchRoute: {
+    startProgress: 0.24,
+    endProgress: 0.74,
+    portLabel: "PORT (Q)",
+    starboardLabel: "STBD (E)",
+    // Starboard branch diverges at the fork point (292, 452) and rejoins at merge point (546, 312)
+    starboardControlPoints: [
+      { x: 292, y: 452 }, // Fork Decision Point
+      { x: 374, y: 494 }, // Starboard Branch: South Current
+      { x: 486, y: 486 }, // Starboard Branch: Southeast Bend
+      { x: 562, y: 414 }, // Starboard Branch: East Shoal
+      { x: 546, y: 312 }, // Merge Point
+    ],
+  },
+  startingFrictionMode: "HIGH_FRICTION",
+  frictionZones: [
+    {
+      startProgress: 0.14,
+      endProgress: 0.24,
+      mode: "HIGH_FRICTION",
+      label: "FORK APPROACH (HIGH FRICTION)",
+    },
+    {
+      startProgress: 0.32,
+      endProgress: 0.64,
+      mode: "ZERO_FRICTION",
+      label: "TIDAL DRIFT (ZERO FRICTION)",
+    },
+    {
+      startProgress: 0.78,
+      endProgress: 0.9,
+      mode: "HIGH_FRICTION",
+      label: "REEF NARROWS (HIGH FRICTION)",
+    },
+  ],
+  stormsEnabled: true,
+  balanceThresholds: {
+    cautionThreshold: 12,
+    unstableThreshold: 21,
+    maxInclination: 32,
+  },
+  starThresholds: {
+    threeStarMaxTime: 52,
+    threeStarMinStability: 84,
+    threeStarMaxMistakes: 0,
+    twoStarMaxTime: 78,
+    twoStarMinStability: 68,
+    twoStarMaxMistakes: 2,
+  },
+  targets: [
+    {
+      id: "t1",
+      progress: 0.48,
+      branch: "port",
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T1",
+    },
+    {
+      id: "t2",
+      progress: 0.5,
+      branch: "starboard",
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T2",
+    },
+    {
+      id: "t3",
+      progress: 0.86,
+      branch: "main",
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T3",
+    },
+  ],
+};
+
 const LEVELS_BY_ID = {
   1: LEVEL_1_CONFIG,
   2: LEVEL_2_CONFIG,
   3: LEVEL_3_CONFIG,
+  4: LEVEL_4_CONFIG,
 };
 
 // Active level configuration and runtime objective state (defaults to Level 1)
@@ -259,8 +356,11 @@ function initLevel(route, config) {
   if (route && route.totalLength > 0 && typeof sampleRouteAtDistance === "function") {
     for (let i = 0; i < rawTargets.length; i++) {
       const t = rawTargets[i];
-      const targetDist = t.progress * route.totalLength;
-      const sample = sampleRouteAtDistance(route, targetDist);
+      const branch = t.branch || "main";
+      const sample =
+        typeof sampleRouteForBranch === "function"
+          ? sampleRouteForBranch(route, t.progress, branch)
+          : sampleRouteAtDistance(route, t.progress * route.totalLength);
       const nx = -sample.ty;
       const ny = sample.tx;
       const offset = Number.isFinite(t.laneOffset) ? t.laneOffset : 0;
@@ -269,6 +369,7 @@ function initLevel(route, config) {
         id: t.id || `t${i + 1}`,
         label: t.label || "TARGET",
         progress: t.progress,
+        branch,
         laneOffset: offset,
         captureRadius: Number.isFinite(t.captureRadius) ? t.captureRadius : 22,
         x: sample.x + nx * offset,
@@ -327,6 +428,13 @@ function updateLevelObjective(deltaTime, load) {
   for (let i = 0; i < levelState.targets.length; i++) {
     const t = levelState.targets[i];
     if (t.reached) {
+      continue;
+    }
+    if (
+      (t.branch === "port" || t.branch === "starboard") &&
+      typeof load.branchChoice === "string" &&
+      load.branchChoice !== t.branch
+    ) {
       continue;
     }
     const dist = Math.hypot(cargoX - t.x, cargoY - t.y);
@@ -461,7 +569,9 @@ function drawLevelStatusHUD(ctx, viewWidth) {
   ctx.stroke();
 
   const text =
-    levelState.targets.length > 1
+    levelState.targets.length > 2
+      ? `REACH ALL ${levelState.targets.length} TARGETS BEFORE FINISHING!`
+      : levelState.targets.length > 1
       ? "REACH BOTH TARGETS BEFORE FINISHING!"
       : "REACH THE TARGET BEFORE FINISHING!";
 
