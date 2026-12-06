@@ -11,23 +11,27 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── js/
 │   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
 │   ├── collisions.js    # Route boundary collision detection (hull vertices & edges) and markers
-│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, Q/E, F, R) and mouse drag input handling
-│   ├── friction.js      # High-Friction & Zero-Friction movement profiles and HUD badge
+│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, Q/C/E, F, R) and mouse drag input handling
+│   ├── currents.js      # Rotating ocean current zones, periodic reversals, and swirl visuals (Level 5)
+│   ├── final-victory.js # Level 5 TEMPEST CONQUERED victory sequence and action buttons
+│   ├── friction.js      # High-Friction & Zero-Friction movement profiles, zones, and HUD badge
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
-│   ├── levels.js        # Level 1–4 configurations, branching/multi-target objectives, and reset helpers
+│   ├── levels.js        # Level 1–5 configurations, 3-branch/multi-target objectives, and reset helpers
 │   ├── load.js          # Cargo load object, spline & branch path following, acceleration/deceleration, and HUD
+│   ├── passage-events.js# Collapsing passage gate state machine and countdown HUD (Level 5)
 │   ├── scoring.js       # Scoring foundation: SCORING_CONFIG, shared scoringState, and run lifecycle
 │   ├── scoring-logic.js # Timer, stable-movement points, combo streaks, mistake penalties, and 3-star logic
 │   ├── scoring-renderer.js # Route Screen Score/Timer/Combo/Stars HUD and Voyage Complete overlay
-│   ├── storm-physics.js # Storm transitions, patrol movement, dynamic gusts, wind shifts, surges & torque
-│   ├── storm-renderer.js# Storm clouds, rain/gust streaks, tidal surges, shift warnings, and forecast HUD
-│   ├── storms.js        # Storm & tidal surge definitions, dynamic telemetry, and initStorms()
+│   ├── sea-hazards.js   # Drifting buoys and floating sea debris obstacles (Level 5)
+│   ├── storm-physics.js # Storm transitions, patrol movement, dynamic gusts, wind shifts, Tempest Eye & torque
+│   ├── storm-renderer.js# Storm clouds, rain/gust streaks, Tempest Eye vortex, lightning, and forecast HUD
+│   ├── storms.js        # Storm, tidal surge, and Tempest Eye definitions, telemetry, and initStorms()
 │   ├── tipping.js       # Cargo stability states (stable/warning/tipping/tipped), roll, drift, and recovery
 │   └── main.js          # Entry script, full-screen canvas, map, switchback & forked routes, and game loop
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 17: Level 4 – Forked Tides)
+## Current Status (Phase 18: Level 5 – Chart 05: Tempest Crown)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -77,13 +81,20 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - `js/scoring-logic.js`: Computes elapsed run time, stable-movement points, combo multipliers (`x1`–`x5`), edge-detected mistake penalties, completion bonus, and 1–3 star evaluation.
   - `js/scoring-renderer.js`: Renders the bottom HUD bar (`SCORE`, timer, combo, stars), feedback banners, and the **VOYAGE COMPLETE** summary card (`R` to replay).
 
-- Levels 1, 2, 3 & 4 (`js/levels.js`), selectable from the Title Screen (`LVL 1 • CALM HARBOR` default, `LVL 2 • DIVIDED CURRENTS`, `LVL 3 • NARROW PASSAGES`, `LVL 4 • FORKED TIDES`):
+- Levels 1–5 (`js/levels.js`), selectable from the Title Screen (`LVL 1 • CALM HARBOR` default through `LVL 5 • TEMPEST CROWN`):
   - **Level 1 (Beginner)**: Wide switchback (`trackHalfWidth: 26`), single `TARGET`, `HIGH FRICTION` start, forgiving balance (`22° / 36° / 48°`), storms disabled, and generous 3-star time (`<= 60s`).
   - **Level 2 (Moderate – Divided Currents)**: Split-lane switchback (`trackHalfWidth: 30`, `Q` Port `-13` / `E` Starboard `+13` lane switching), two independent targets (`T1` Port, `T2` Starboard) both required before `FINISH`, `HIGH`/`ZERO` friction switching (`F`), stricter balance (`17° / 29° / 42°`), storms disabled, and faster 3-star time (`<= 48s`).
   - **Level 3 (Advanced – Narrow Passages)**: Narrow switchback (`trackHalfWidth: 18`), two required targets (`T1` at `0.32`, `T2` at `0.72`), active moving storms (`Western Squall` & `Eastern Gale`), alternating friction zones (`0.18–0.36` Zero, `0.42–0.60` High, `0.66–0.84` Zero) with `F`-key preservation outside zones, strict balance (`14° / 24° / 36°`), and tight 3-star thresholds (`<= 42s`, `>= 82%` stability, `0` mistakes).
   - **Level 4 (Master – Forked Tides)**: Tight branching switchback (`trackHalfWidth: 17`) splitting at the fork (`0.24`) into **Port (`Q`)** and **Starboard (`E`)** branches before rejoining at the merge (`0.74`). Branch selection locks while inside a branch to prevent mid-route jumping; players can reverse (`S`) back to the fork to traverse the other branch. Features three required targets (`T1` on Port branch, `T2` on Starboard branch, `T3` on the post-merge narrows), 3 dynamic storms (`Western Squall`, `Eastern Gale`, `Maelstrom Eddy`) plus 2 tidal cross-current surges (`Port Cross-Surge`, `Starboard Cross-Surge`), alternating friction zones (`0.14–0.24` High, `0.32–0.64` Zero across both branches, `0.78–0.90` High) with `F`-key preservation outside zones, strict balance (`12° / 21° / 32°`), and Master star thresholds (`3★ <= 52s, >= 84% stability, 0 mistakes`; `2★ <= 78s, >= 68% stability, <= 2 mistakes`).
-
-No Level 5 or level unlocking is implemented yet.
+  - **Level 5 (Extreme – Chart 05: Tempest Crown – Final Challenge)**:
+    - **Three-Branch Dynamic Route (`trackHalfWidth: 16`)**: Splits at the fork into **Port (`Q` – Outer Current)**, **Center (`C` – The Tempest Eye)**, and **Starboard (`E` – Reef Channel)** before merging back before `FINISH`. Branch switching locks while inside the fork and unlocks upon reversing (`S`) or merging.
+    - **Rotating Ocean Currents (`js/currents.js`)**: `Outer Spiral Current` and `Crown Rip Current` pull cargo laterally with periodic reversals (`2.0s` advance warning) and circular vortex visuals.
+    - **The Tempest Eye (`js/storms.js`, `js/storm-physics.js`, `js/storm-renderer.js`)**: Large central rotating storm vortex with multi-band storm walls (`maxWindForce: 21`), lightning flashes, periodic wind-direction reversals, and a safer central eye (`0.14x` wind torque), paired with `Maelstrom Eddy` patrolling the eastern stretch.
+    - **Collapsing Passages (`js/passage-events.js`)**: `West Reef Gate` and `Crown Narrows Gate` cycle through `OPEN → WARNING → CLOSING → CLOSED → REOPENING → OPEN` with countdowns and fair obstruction without softlocks.
+    - **Floating Sea Hazards (`js/sea-hazards.js`)**: Deterministic drifting hazard buoys and sea debris patrolling lanes, triggering mistake penalties and inclination jolts on hull contact.
+    - **Rapid Friction Transitions (`js/friction.js`)**: Five rapid alternating High/Zero friction zones (`0.10–0.20`, `0.26–0.38`, `0.42–0.56`, `0.60–0.72`, `0.78–0.90`) with `NEXT:0` / `NEXT:HI` transition warnings and `F`-key preservation outside zones.
+    - **Final Cargo Recovery & Expert Balance/Scoring**: Three required targets (`T1` Outer Current, `T2` Tempest Eye, `T3` Final Recovery), strictest balance (`10° / 18° / 29°`), and Extreme star thresholds (`3★ <= 58s, >= 86% stability, 0 mistakes`; `2★ <= 88s, >= 70% stability, <= 2 mistakes`).
+    - **Final Victory Experience (`js/final-victory.js`)**: Completing Level 5 triggers **TEMPEST CONQUERED — THE FINAL VOYAGE IS COMPLETE** with clearing storm clouds, golden-dawn ocean transition, illuminated golden route path, full run stats, and **REPLAY FINAL CHART** / **RETURN TO WORLD MAP** buttons.
 
 ## How to Run
 

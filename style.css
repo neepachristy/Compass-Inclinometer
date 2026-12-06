@@ -142,7 +142,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  max-width: min(94vw, 820px);
+  max-width: min(96vw, 940px);
   gap: 8px;
   transition: opacity 0.3s ease;
 }

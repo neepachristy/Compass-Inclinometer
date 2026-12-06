@@ -28,6 +28,7 @@ let selectLevel1Btn = null;
 let selectLevel2Btn = null;
 let selectLevel3Btn = null;
 let selectLevel4Btn = null;
+let selectLevel5Btn = null;
 
 // Active screen and smooth transition state
 let currentScreen = SCREEN_TITLE;
@@ -237,6 +238,9 @@ function rebuildRouteForActiveLevel() {
       stbdGeom.finishPoint.y
     );
     ROUTE_GEOMETRY.starboardBranch = stbdGeom;
+    ROUTE_GEOMETRY.centerBranch = Array.isArray(cfg.branchRoute.centerControlPoints)
+      ? buildRouteGeometry(cfg.branchRoute.centerControlPoints, 24, halfW)
+      : null;
     ROUTE_GEOMETRY.branchRoute = {
       ...cfg.branchRoute,
       startProgress,
@@ -244,6 +248,7 @@ function rebuildRouteForActiveLevel() {
     };
   } else {
     ROUTE_GEOMETRY.starboardBranch = null;
+    ROUTE_GEOMETRY.centerBranch = null;
     ROUTE_GEOMETRY.branchRoute = null;
   }
 }
@@ -347,6 +352,9 @@ function handleLevelSelect(levelId) {
   if (selectLevel4Btn) {
     selectLevel4Btn.classList.toggle("is-active", levelId === 4);
   }
+  if (selectLevel5Btn) {
+    selectLevel5Btn.classList.toggle("is-active", levelId === 5);
+  }
 }
 
 /**
@@ -391,6 +399,18 @@ function resetRouteRun() {
   }
   if (typeof initLevel === "function") {
     initLevel(ROUTE_GEOMETRY, activeCfg);
+  }
+  if (typeof initCurrents === "function") {
+    initCurrents(ROUTE_GEOMETRY);
+  }
+  if (typeof initSeaHazards === "function") {
+    initSeaHazards(ROUTE_GEOMETRY);
+  }
+  if (typeof initPassageEvents === "function") {
+    initPassageEvents(ROUTE_GEOMETRY);
+  }
+  if (typeof initFinalVictory === "function") {
+    initFinalVictory();
   }
   if (typeof startScoringRun === "function") {
     startScoringRun();
@@ -480,6 +500,29 @@ function update(deltaTime) {
     }
     if (
       transitionPhase === "idle" &&
+      typeof updateCurrents === "function" &&
+      typeof loadState !== "undefined" &&
+      typeof balanceState !== "undefined"
+    ) {
+      updateCurrents(deltaTime, loadState, balanceState);
+    }
+    if (
+      transitionPhase === "idle" &&
+      typeof updateSeaHazards === "function" &&
+      typeof loadState !== "undefined" &&
+      typeof balanceState !== "undefined"
+    ) {
+      updateSeaHazards(deltaTime, ROUTE_GEOMETRY, loadState, balanceState);
+    }
+    if (
+      transitionPhase === "idle" &&
+      typeof updatePassageEvents === "function" &&
+      typeof loadState !== "undefined"
+    ) {
+      updatePassageEvents(deltaTime, loadState, ROUTE_GEOMETRY);
+    }
+    if (
+      transitionPhase === "idle" &&
       typeof updateLevelObjective === "function" &&
       typeof loadState !== "undefined"
     ) {
@@ -523,6 +566,10 @@ function update(deltaTime) {
     if (typeof updateBalanceSystem === "function") {
       updateBalanceSystem(deltaTime);
     }
+  }
+
+  if (currentScreen === SCREEN_ROUTE && typeof updateFinalVictory === "function") {
+    updateFinalVictory(deltaTime);
   }
 }
 
@@ -1812,7 +1859,9 @@ function drawBranchVisualOverlay(route, time) {
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  if (branchChoice === "starboard") {
+  if (branchChoice === "center" && route.centerBranch) {
+    tracePolyline(route.centerBranch.centerline);
+  } else if (branchChoice === "starboard") {
     tracePolyline(route.starboardBranch.centerline);
   } else {
     const startDist = br.startProgress * route.totalLength;
@@ -1827,8 +1876,9 @@ function drawBranchVisualOverlay(route, time) {
   ctx.stroke();
 
   // Draw fork & merge decision nodes
+  const forkLabel = route.centerBranch ? "FORK Q/C/E" : "FORK Q/E";
   const nodes = [
-    { pt: route.starboardBranch.startPoint, label: "FORK Q/E", color: "#38bdf8" },
+    { pt: route.starboardBranch.startPoint, label: forkLabel, color: "#38bdf8" },
     { pt: route.starboardBranch.finishPoint, label: "MERGE", color: "#facc15" },
   ];
   for (let i = 0; i < nodes.length; i++) {
@@ -1869,6 +1919,18 @@ function drawBranchVisualOverlay(route, time) {
     { sample: portSample, text: "PORT [Q]", active: branchChoice === "port", dy: -16 },
     { sample: stbdSample, text: "STBD [E]", active: branchChoice === "starboard", dy: 16 },
   ];
+  if (route.centerBranch && typeof sampleRouteAtDistance === "function") {
+    const centerSample = sampleRouteAtDistance(
+      route.centerBranch,
+      route.centerBranch.totalLength * 0.28
+    );
+    branchTags.push({
+      sample: centerSample,
+      text: "EYE [C]",
+      active: branchChoice === "center",
+      dy: -16,
+    });
+  }
   for (let i = 0; i < branchTags.length; i++) {
     const tag = branchTags[i];
     if (!tag.sample) continue;
@@ -1897,13 +1959,23 @@ function drawSwitchbackRoute(route, time) {
     drawTrackSurface(route.starboardBranch, route.branchRoute);
     drawRouteBoundaries(route.starboardBranch);
   }
+  if (route.centerBranch && route.branchRoute) {
+    drawTrackSurface(route.centerBranch, route.branchRoute);
+    drawRouteBoundaries(route.centerBranch);
+  }
   drawTrackSurface(route);
   drawRouteBoundaries(route);
   if (route.starboardBranch && route.branchRoute) {
     drawDirectionIndicators(route.starboardBranch, time);
+    if (route.centerBranch) {
+      drawDirectionIndicators(route.centerBranch, time);
+    }
     drawBranchVisualOverlay(route, time);
   }
   drawDirectionIndicators(route, time);
+  if (typeof drawFinalVictoryRouteGlow === "function") {
+    drawFinalVictoryRouteGlow(ctx, route);
+  }
   drawStartAndFinishMarkers(route, time);
 }
 
@@ -2049,16 +2121,30 @@ function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
     Array.isArray(levelState.targets) &&
     levelState.targets.length > 0;
   const hasBranch = Boolean(cfg.branchRoute) && typeof loadState !== "undefined";
+  const hasCurrents =
+    typeof currentSystemState !== "undefined" && currentSystemState.zones.length > 0;
+  const hasPassages =
+    typeof passageSystemState !== "undefined" &&
+    passageSystemState.passages.length > 0;
 
   const titleText = `LVL ${cfg.id} • ${cfg.difficulty.toUpperCase()}`;
+  const branchTag =
+    loadState.branchChoice === "starboard"
+      ? "STBD [E]"
+      : loadState.branchChoice === "center"
+      ? "EYE [C]"
+      : "PORT [Q]";
   const branchText = hasBranch
-    ? `BRANCH: ${loadState.branchChoice === "starboard" ? "STBD [E]" : "PORT [Q]"}${
-        loadState.branchLocked ? " (LOCKED)" : ""
-      }`
+    ? `BRANCH: ${branchTag}${loadState.branchLocked ? " (LOCKED)" : ""}`
     : "";
 
-  const rowH = compact ? 15 : 17;
-  const rows = 1 + (hasTargets ? 1 : 0) + (hasBranch ? 1 : 0);
+  const rowH = compact ? 14 : 16;
+  const rows =
+    1 +
+    (hasTargets ? 1 : 0) +
+    (hasBranch ? 1 : 0) +
+    (hasCurrents ? 1 : 0) +
+    (hasPassages ? 1 : 0);
   const panelH = (compact ? 6 : 8) + rows * rowH;
 
   ctx.fillStyle = "rgba(5, 17, 36, 0.86)";
@@ -2104,6 +2190,32 @@ function drawLevelMetaHUD(ctx, viewWidth, viewHeight) {
     ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = loadState.branchLocked ? "#fde68a" : "#67e8f9";
     ctx.fillText(branchText, x + 10, curY);
+    curY += rowH;
+  }
+
+  if (hasCurrents) {
+    const cDir = currentSystemState.direction >= 0 ? "STBD" : "PORT";
+    const cPct = Math.round((currentSystemState.intensityRatio || 0) * 100);
+    const cText = currentSystemState.reversalWarning
+      ? `CURR: ${cDir} ${cPct}% (REV ${Math.ceil(currentSystemState.reversalCountdown)}s)`
+      : `CURR: ${cDir} ${cPct}%`;
+    ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = currentSystemState.reversalWarning ? "#fde047" : "#67e8f9";
+    ctx.fillText(cText, x + 10, curY);
+    curY += rowH;
+  }
+
+  if (hasPassages) {
+    const pSec = Math.max(1, Math.ceil(passageSystemState.nextCountdown || 0));
+    const pText = `GATE: ${passageSystemState.nextPassageState} ${pSec}s`;
+    ctx.font = `700 ${compact ? 7.5 : 8}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle =
+      passageSystemState.nextPassageState === "CLOSED"
+        ? "#f87171"
+        : passageSystemState.nextPassageState === "WARNING"
+        ? "#fbbf24"
+        : "#bae6fd";
+    ctx.fillText(pText, x + 10, curY);
   }
 
   ctx.restore();
@@ -2123,8 +2235,17 @@ function drawRouteScreen() {
   ctx.save();
   ctx.translate(safeOffsetX, safeOffsetY);
   drawSwitchbackRoute(ROUTE_GEOMETRY, elapsedTime);
+  if (typeof drawCurrents === "function") {
+    drawCurrents(ctx, elapsedTime);
+  }
+  if (typeof drawPassageEvents === "function") {
+    drawPassageEvents(ctx, elapsedTime);
+  }
   if (typeof drawLevelTarget === "function") {
     drawLevelTarget(ctx, elapsedTime);
+  }
+  if (typeof drawSeaHazards === "function") {
+    drawSeaHazards(ctx, elapsedTime);
   }
   if (typeof drawCollisionMarkers === "function") {
     drawCollisionMarkers(ctx, elapsedTime);
@@ -2175,6 +2296,9 @@ function drawRouteScreen() {
   }
   if (typeof drawRouteCompletionOverlay === "function") {
     drawRouteCompletionOverlay(ctx, viewWidth, viewHeight);
+  }
+  if (typeof drawFinalVictoryOverlay === "function") {
+    drawFinalVictoryOverlay(ctx, viewWidth, viewHeight);
   }
 }
 
@@ -2252,6 +2376,7 @@ function initializeGameCanvas() {
   selectLevel2Btn = document.getElementById("select-level-2-btn");
   selectLevel3Btn = document.getElementById("select-level-3-btn");
   selectLevel4Btn = document.getElementById("select-level-4-btn");
+  selectLevel5Btn = document.getElementById("select-level-5-btn");
 
   if (!container) {
     console.error("Initialization failed: #game-container element not found.");
@@ -2287,6 +2412,9 @@ function initializeGameCanvas() {
   if (selectLevel4Btn) {
     selectLevel4Btn.addEventListener("click", () => handleLevelSelect(4));
   }
+  if (selectLevel5Btn) {
+    selectLevel5Btn.addEventListener("click", () => handleLevelSelect(5));
+  }
   handleLevelSelect(1);
   syncScreenButtons();
 
@@ -2313,6 +2441,18 @@ function initializeGameCanvas() {
   }
   if (typeof initLevel === "function") {
     initLevel(ROUTE_GEOMETRY, typeof LEVEL_1_CONFIG !== "undefined" ? LEVEL_1_CONFIG : undefined);
+  }
+  if (typeof initCurrents === "function") {
+    initCurrents(ROUTE_GEOMETRY);
+  }
+  if (typeof initSeaHazards === "function") {
+    initSeaHazards(ROUTE_GEOMETRY);
+  }
+  if (typeof initPassageEvents === "function") {
+    initPassageEvents(ROUTE_GEOMETRY);
+  }
+  if (typeof initFinalVictory === "function") {
+    initFinalVictory();
   }
   if (typeof initScoring === "function") {
     initScoring();
