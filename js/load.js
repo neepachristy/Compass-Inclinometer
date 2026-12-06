@@ -49,10 +49,10 @@ function isCargoInsideBranch(progress) {
 }
 
 /**
- * Sets the desired branch ("port" or "starboard") for branching-route levels
- * when the cargo is outside the committed fork section.
+ * Sets the desired branch ("port", "center", or "starboard") for branching-route
+ * levels when the cargo is outside the committed fork section.
  *
- * @param {number} side - -1 for Port (Q) or +1 for Starboard (E).
+ * @param {number|string} side - -1/"port", 0/"center", or +1/"starboard".
  */
 function setBranchChoice(side) {
   if (
@@ -64,7 +64,13 @@ function setBranchChoice(side) {
   if (isCargoInsideBranch(loadState.progress)) {
     return;
   }
-  loadState.branchChoice = side < 0 ? "port" : "starboard";
+  if (side === "center" || side === 0) {
+    if (Array.isArray(currentLevelConfig.branchRoute.centerControlPoints)) {
+      loadState.branchChoice = "center";
+    }
+    return;
+  }
+  loadState.branchChoice = side === "port" || side < 0 ? "port" : "starboard";
 }
 
 /**
@@ -150,18 +156,31 @@ function sampleRouteForBranch(route, progress, branchChoice = "port") {
   const br = route && route.branchRoute ? route.branchRoute : null;
   if (
     br &&
-    branchChoice === "starboard" &&
-    route.starboardBranch &&
-    route.starboardBranch.totalLength > 0 &&
     clampedProgress > br.startProgress &&
     clampedProgress < br.endProgress
   ) {
     const span = Math.max(0.0001, br.endProgress - br.startProgress);
     const localProgress = (clampedProgress - br.startProgress) / span;
-    return sampleRouteAtDistance(
-      route.starboardBranch,
-      localProgress * route.starboardBranch.totalLength
-    );
+    if (
+      branchChoice === "center" &&
+      route.centerBranch &&
+      route.centerBranch.totalLength > 0
+    ) {
+      return sampleRouteAtDistance(
+        route.centerBranch,
+        localProgress * route.centerBranch.totalLength
+      );
+    }
+    if (
+      branchChoice === "starboard" &&
+      route.starboardBranch &&
+      route.starboardBranch.totalLength > 0
+    ) {
+      return sampleRouteAtDistance(
+        route.starboardBranch,
+        localProgress * route.starboardBranch.totalLength
+      );
+    }
   }
   return sampleRouteAtDistance(route, clampedProgress * route.totalLength);
 }
@@ -512,7 +531,11 @@ function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
     typeof currentLevelConfig !== "undefined" && Boolean(currentLevelConfig.splitLane);
   const hasBranchRoute =
     typeof currentLevelConfig !== "undefined" && Boolean(currentLevelConfig.branchRoute);
-  const legendText = hasBranchRoute
+  const hasCenterBranch =
+    hasBranchRoute && Array.isArray(currentLevelConfig.branchRoute.centerControlPoints);
+  const legendText = hasCenterBranch
+    ? "Q / C / E: Port/Eye/Stbd   \u2022   \u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction"
+    : hasBranchRoute
     ? "Q / E: Port/Stbd Branch   \u2022   \u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode"
     : hasSplitLane
     ? "Q / E: Port/Stbd Lane   \u2022   \u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode"

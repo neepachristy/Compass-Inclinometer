@@ -279,11 +279,129 @@ const LEVEL_4_CONFIG = {
   ],
 };
 
+const LEVEL_5_CONFIG = {
+  id: 5,
+  name: "Chart 05: Tempest Crown",
+  difficulty: "Extreme",
+  // Main trunk + Port branch centerline from START through Fork (274, 460) and Merge (562, 312) to FINISH
+  routeControlPoints: [
+    { x: 92, y: 542 },  // START: Southwest Channel
+    { x: 214, y: 526 }, // South Strait
+    { x: 274, y: 460 }, // Fork Decision Point
+    { x: 214, y: 342 }, // Port Branch: Outer Spiral Current
+    { x: 238, y: 202 }, // Port Branch: Northwest Shoal
+    { x: 384, y: 148 }, // Port Branch: Northern Crown
+    { x: 528, y: 194 }, // Port Branch: Northeast Turn
+    { x: 562, y: 312 }, // Merge Point
+    { x: 642, y: 374 }, // Post-Merge Crown Rip Narrows
+    { x: 726, y: 322 }, // FINISH: East Harbor
+  ],
+  trackHalfWidth: 16, // Strictest 32px navigable channel
+  splitLane: null,
+  branchRoute: {
+    startProgress: 0.23,
+    endProgress: 0.75,
+    portLabel: "PORT [Q]",
+    centerLabel: "EYE [C]",
+    starboardLabel: "STBD [E]",
+    // Center branch cuts directly through The Tempest Eye (416, 312)
+    centerControlPoints: [
+      { x: 274, y: 460 },
+      { x: 344, y: 386 },
+      { x: 416, y: 312 },
+      { x: 486, y: 288 },
+      { x: 562, y: 312 },
+    ],
+    // Starboard branch sweeps through the southern shoals & Crown Narrows Gate
+    starboardControlPoints: [
+      { x: 274, y: 460 },
+      { x: 372, y: 506 },
+      { x: 496, y: 492 },
+      { x: 572, y: 416 },
+      { x: 562, y: 312 },
+    ],
+  },
+  startingFrictionMode: "HIGH_FRICTION",
+  frictionZones: [
+    {
+      startProgress: 0.1,
+      endProgress: 0.2,
+      mode: "ZERO_FRICTION",
+      label: "TIDAL SURGE (ZERO FRICTION)",
+    },
+    {
+      startProgress: 0.26,
+      endProgress: 0.38,
+      mode: "HIGH_FRICTION",
+      label: "SHOAL GRIP (HIGH FRICTION)",
+    },
+    {
+      startProgress: 0.42,
+      endProgress: 0.56,
+      mode: "ZERO_FRICTION",
+      label: "VORTEX SLIP (ZERO FRICTION)",
+    },
+    {
+      startProgress: 0.6,
+      endProgress: 0.72,
+      mode: "HIGH_FRICTION",
+      label: "REEF DRAG (HIGH FRICTION)",
+    },
+    {
+      startProgress: 0.78,
+      endProgress: 0.9,
+      mode: "ZERO_FRICTION",
+      label: "CROWN SPRINT (ZERO FRICTION)",
+    },
+  ],
+  stormsEnabled: true,
+  balanceThresholds: {
+    cautionThreshold: 10,
+    unstableThreshold: 18,
+    maxInclination: 29,
+  },
+  starThresholds: {
+    threeStarMaxTime: 58,
+    threeStarMinStability: 86,
+    threeStarMaxMistakes: 0,
+    twoStarMaxTime: 88,
+    twoStarMinStability: 70,
+    twoStarMaxMistakes: 2,
+  },
+  targets: [
+    {
+      id: "t1",
+      progress: 0.44,
+      branch: "port",
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T1",
+    },
+    {
+      id: "t2",
+      progress: 0.5,
+      branch: "center",
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T2",
+    },
+    {
+      id: "t3",
+      progress: 0.86,
+      branch: "main",
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T3",
+    },
+  ],
+};
+
 const LEVELS_BY_ID = {
   1: LEVEL_1_CONFIG,
   2: LEVEL_2_CONFIG,
   3: LEVEL_3_CONFIG,
   4: LEVEL_4_CONFIG,
+  5: LEVEL_5_CONFIG,
 };
 
 // Active level configuration and runtime objective state (defaults to Level 1)
@@ -431,7 +549,7 @@ function updateLevelObjective(deltaTime, load) {
       continue;
     }
     if (
-      (t.branch === "port" || t.branch === "starboard") &&
+      (t.branch === "port" || t.branch === "center" || t.branch === "starboard") &&
       typeof load.branchChoice === "string" &&
       load.branchChoice !== t.branch
     ) {

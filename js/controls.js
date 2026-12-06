@@ -170,8 +170,14 @@ function handleMouseDown(event) {
     return;
   }
 
-  // Handle VOYAGE COMPLETE overlay click without triggering underlying rig controls
+  // Handle VOYAGE COMPLETE / TEMPEST CONQUERED overlay click without triggering rig controls
   if (typeof scoringState !== "undefined" && scoringState.runFinished) {
+    if (
+      typeof handleFinalVictoryClick === "function" &&
+      handleFinalVictoryClick(worldPt.x, worldPt.y, viewWidth, viewHeight)
+    ) {
+      return;
+    }
     if (
       typeof isPointInRouteCompletionBackButton === "function" &&
       isPointInRouteCompletionBackButton(worldPt.x, worldPt.y, viewWidth, viewHeight) &&
@@ -300,8 +306,15 @@ function handleKeyDown(event) {
     return;
   }
 
-  // Switch between Port (Q) and Starboard (E) lanes or branches
-  if (event.key === "q" || event.key === "Q" || event.key === "e" || event.key === "E") {
+  // Switch between Port (Q), Center (C), and Starboard (E) lanes or branches
+  if (
+    event.key === "q" ||
+    event.key === "Q" ||
+    event.key === "c" ||
+    event.key === "C" ||
+    event.key === "e" ||
+    event.key === "E"
+  ) {
     if (
       !event.repeat &&
       typeof currentScreen !== "undefined" &&
@@ -309,14 +322,15 @@ function handleKeyDown(event) {
       transitionPhase === "idle" &&
       (typeof scoringState === "undefined" || !scoringState.runFinished)
     ) {
-      const side = event.key === "q" || event.key === "Q" ? -1 : 1;
+      const isCenter = event.key === "c" || event.key === "C";
+      const side = isCenter ? 0 : event.key === "q" || event.key === "Q" ? -1 : 1;
       if (
         typeof currentLevelConfig !== "undefined" &&
         currentLevelConfig.branchRoute &&
         typeof setBranchChoice === "function"
       ) {
         setBranchChoice(side);
-      } else if (typeof setLaneChoice === "function") {
+      } else if (!isCenter && typeof setLaneChoice === "function") {
         setLaneChoice(side);
       }
     }
