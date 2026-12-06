@@ -9,6 +9,7 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── index.html   # Valid HTML5 entry point with game container and canvas
 ├── style.css    # Browser reset and layout styling for the game container and canvas
 ├── js/
+│   ├── audio.js         # Web Audio API procedural nautical music, SFX, and audio settings persistence
 │   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
 │   ├── collisions.js    # Route boundary collision detection (hull vertices & edges) and markers
 │   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, Q/C/E, F, R) and mouse drag input handling
@@ -19,6 +20,7 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 │   ├── levels.js        # Level 1–5 configurations, 3-branch/multi-target objectives, and reset helpers
 │   ├── load.js          # Cargo load object, spline & branch path following, acceleration/deceleration, and HUD
 │   ├── passage-events.js# Collapsing passage gate state machine and countdown HUD (Level 5)
+│   ├── progression.js   # Sequential level unlocking (1–5) and localStorage progress persistence
 │   ├── scoring.js       # Scoring foundation: SCORING_CONFIG, shared scoringState, and run lifecycle
 │   ├── scoring-logic.js # Timer, stable-movement points, combo streaks, mistake penalties, and 3-star logic
 │   ├── scoring-renderer.js # Route Screen Score/Timer/Combo/Stars HUD and Voyage Complete overlay
@@ -95,6 +97,17 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
     - **Rapid Friction Transitions (`js/friction.js`)**: Five rapid alternating High/Zero friction zones (`0.10–0.20`, `0.26–0.38`, `0.42–0.56`, `0.60–0.72`, `0.78–0.90`) with `NEXT:0` / `NEXT:HI` transition warnings and `F`-key preservation outside zones.
     - **Final Cargo Recovery & Expert Balance/Scoring**: Three required targets (`T1` Outer Current, `T2` Tempest Eye, `T3` Final Recovery), strictest balance (`10° / 18° / 29°`), and Extreme star thresholds (`3★ <= 58s, >= 86% stability, 0 mistakes`; `2★ <= 88s, >= 70% stability, <= 2 mistakes`).
     - **Final Victory Experience (`js/final-victory.js`)**: Completing Level 5 triggers **TEMPEST CONQUERED — THE FINAL VOYAGE IS COMPLETE** with clearing storm clouds, golden-dawn ocean transition, illuminated golden route path, full run stats, and **REPLAY FINAL CHART** / **RETURN TO WORLD MAP** buttons.
+
+- **Sequential Level Progression & Persistent Progress (`js/progression.js`, Phase 20 1/3)**:
+  - **Sequential Unlocking**: Level 1 is unlocked by default; each subsequent level (`2 → 3 → 4 → 5`) unlocks only upon genuinely completing the previous level (all mandatory targets collected, reaching `FINISH`, and not tipped). Completing Level 5 marks the full game as completed.
+  - **Saved Progress (`localStorage`)**: Highest unlocked level, completed level IDs, and overall game completion are persisted under the dedicated `azimuth_inclinometer_progress_v1` key without affecting unrelated storage keys. Invalid or missing data safely falls back to Level 1.
+  - **Title-Screen Selector**: Displays lock (`🔒`) and completion (`✓`) states on the existing level pills, allows replaying any unlocked level, and shows a clear prompt if a locked level is clicked.
+  - **Replay Behavior**: Pressing `R` or clicking `REPLAY FINAL CHART` resets all gameplay state for the active level while preserving all saved progression and later unlocked levels.
+
+- **Audio System & Gameplay Feedback (`js/audio.js`, Phase 20 2/3)**:
+  - **Procedural Nautical Music**: Original Web Audio API background music with level-aware modal scales and filter moods (`Levels 1–5`), plus subtle Tempest Eye ducking on Level 5. Music starts only after the first user interaction (respecting browser autoplay restrictions) and pauses on the Title Screen.
+  - **Throttled Sound Effects**: Synthesized feedback for cargo movement/stopping, boundary/hazard collisions, tipping alerts, inclinometer warnings, target collection, friction switching, storm gusts, branch/lane selection, level completion, and Level 5 final victory.
+  - **Audio Settings UI & Persistence**: Compact bottom-left speaker button (`🔊` / `🔇`) and settings panel (`Music ON/OFF`, `SFX ON/OFF`, `Music Vol`, `SFX Vol`, `Mute All`), saved separately under `azimuth_inclinometer_audio_v1` in `localStorage` with safe fallback defaults.
 
 ## How to Run
 
