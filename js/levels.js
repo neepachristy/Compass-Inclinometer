@@ -578,6 +578,9 @@ function updateLevelObjective(deltaTime, load) {
 
   if (newlyReachedTarget) {
     levelState.targetJustReachedTimer = 2.0;
+    if (typeof playAudioSfx === "function") {
+      playAudioSfx("target");
+    }
     if (typeof triggerScoringFeedback === "function") {
       const msg = allReached
         ? levelState.targets.length > 1

@@ -129,6 +129,7 @@ function updateStorms(deltaTime, route, load, balance) {
   }
 
   const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+  const prevGustActive = Boolean(stormSystemState.gustActive);
   const dynamicEnabled =
     typeof currentLevelConfig !== "undefined" &&
     (currentLevelConfig.id === 3 ||
@@ -333,6 +334,15 @@ function updateStorms(deltaTime, route, load, balance) {
     );
     stormSystemState.nextWindDirection = -hudStorm.targetWindDirection;
     stormSystemState.stateTimeRemaining = getStormPhaseRemaining(hudStorm);
+  }
+
+  if (
+    stormSystemState.gustActive &&
+    !prevGustActive &&
+    (inStorm || nearStorm) &&
+    typeof playAudioSfx === "function"
+  ) {
+    playAudioSfx("gust");
   }
 
   stormSystemState.overallStatus = inStorm

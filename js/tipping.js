@@ -45,6 +45,7 @@ function updateTippingMechanics(deltaTime, balance) {
   }
 
   const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+  const prevTipState = tippingState.tipState;
   const status = balance.balanceStatus; // "STABLE" | "CAUTION" | "UNSTABLE"
   const angle = balance.inclinationAngle;
 
@@ -114,6 +115,14 @@ function updateTippingMechanics(deltaTime, balance) {
     tippingState.tipDirection * easedTip * TIP_MAX_ROLL_RAD + cautionLean;
   tippingState.lateralOffset =
     tippingState.tipDirection * easedTip * TIP_MAX_LATERAL_DRIFT;
+
+  if (
+    tippingState.tipState !== prevTipState &&
+    (tippingState.tipState === "tipping" || tippingState.tipState === "tipped") &&
+    typeof playAudioSfx === "function"
+  ) {
+    playAudioSfx("tipping");
+  }
 }
 
 /**

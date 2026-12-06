@@ -136,6 +136,9 @@ function toggleFrictionMode() {
       ? FRICTION_MODE_ZERO
       : FRICTION_MODE_HIGH;
   frictionState.switchFlashTimer = FRICTION_FLASH_DURATION;
+  if (typeof playAudioSfx === "function") {
+    playAudioSfx("friction");
+  }
   return frictionState.mode;
 }
 

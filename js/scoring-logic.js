@@ -57,6 +57,9 @@ function registerMistakePenalty(reasonText) {
     `${reasonText} (-${SCORING_CONFIG.mistakePenaltyPoints})`,
     "#f87171"
   );
+  if (typeof playAudioSfx === "function") {
+    playAudioSfx("collision");
+  }
 }
 
 /**

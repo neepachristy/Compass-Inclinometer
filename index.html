@@ -60,6 +60,31 @@
     <button id="back-to-map-btn" class="nautical-btn nautical-btn--back is-hidden" type="button">
       BACK TO MAP
     </button>
+
+    <button id="audio-toggle-btn" class="audio-toggle-btn" type="button" aria-label="Audio Settings" title="Audio Settings">
+      &#128266;
+    </button>
+
+    <section id="audio-panel" class="audio-panel is-hidden" aria-label="Audio Settings">
+      <div class="audio-panel__title">AUDIO CONTROLS</div>
+      <div class="audio-panel__row">
+        <span>MUSIC</span>
+        <button id="audio-music-btn" class="audio-mini-btn is-on" type="button">ON</button>
+      </div>
+      <div class="audio-panel__row">
+        <span>MUSIC VOL</span>
+        <input id="audio-music-vol" class="audio-slider" type="range" min="0" max="100" value="45" aria-label="Music Volume" />
+      </div>
+      <div class="audio-panel__row">
+        <span>SFX</span>
+        <button id="audio-sfx-btn" class="audio-mini-btn is-on" type="button">ON</button>
+      </div>
+      <div class="audio-panel__row">
+        <span>SFX VOL</span>
+        <input id="audio-sfx-vol" class="audio-slider" type="range" min="0" max="100" value="70" aria-label="Sound Effects Volume" />
+      </div>
+      <button id="audio-mute-btn" class="audio-mute-btn" type="button">MUTE ALL</button>
+    </section>
   </main>
 </body>
 </html>

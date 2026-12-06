@@ -467,6 +467,9 @@ function resetRouteRun() {
   if (typeof initLevel === "function") {
     initLevel(ROUTE_GEOMETRY, activeCfg);
   }
+  if (typeof setAudioLevelMood === "function" && activeCfg) {
+    setAudioLevelMood(activeCfg.id, { inTempestEye: false });
+  }
   if (typeof initCurrents === "function") {
     initCurrents(ROUTE_GEOMETRY);
   }
@@ -527,6 +530,9 @@ function update(deltaTime) {
       currentScreen = targetScreen;
       if (currentScreen === SCREEN_ROUTE) {
         resetRouteRun();
+      }
+      if (typeof setAudioScreenState === "function") {
+        setAudioScreenState(currentScreen);
       }
       transitionPhase = "fadeIn";
     }
@@ -632,6 +638,16 @@ function update(deltaTime) {
     }
     if (typeof updateBalanceSystem === "function") {
       updateBalanceSystem(deltaTime);
+    }
+    if (
+      typeof setAudioLevelMood === "function" &&
+      typeof currentLevelConfig !== "undefined"
+    ) {
+      setAudioLevelMood(currentLevelConfig.id, {
+        inTempestEye: Boolean(
+          typeof stormSystemState !== "undefined" && stormSystemState.inTempestEye
+        ),
+      });
     }
   }
 

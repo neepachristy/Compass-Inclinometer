@@ -73,12 +73,22 @@ function getInclinometerVisualState(angleDeg) {
  * @param {number} angleDeg - Target angle in degrees.
  */
 function setInclinometerAngle(angleDeg) {
+  const prevStatus = inclinometerState.status;
   const clamped = Math.max(
     INCLINOMETER_MIN_ANGLE,
     Math.min(INCLINOMETER_MAX_ANGLE, angleDeg)
   );
   inclinometerState.angle = clamped;
   inclinometerState.status = getInclinometerVisualState(clamped).level;
+
+  if (
+    !inclinometerState.demoMode &&
+    prevStatus === "normal" &&
+    (inclinometerState.status === "moderate" || inclinometerState.status === "extreme") &&
+    typeof playAudioSfx === "function"
+  ) {
+    playAudioSfx("warning");
+  }
 }
 
 /**

@@ -21,8 +21,9 @@ const loadState = {
   laneChoice: 0, // -1 = Port (Q), +1 = Starboard (E), 0 = Center
   laneOffset: 0, // Current smoothed lateral lane offset
   targetLaneOffset: 0,
-  branchChoice: "port", // "port" (Q) | "starboard" (E) for branching routes
+  branchChoice: "port", // "port" (Q) | "center" (C) | "starboard" (E)
   branchLocked: false, // True while cargo is committed inside a branch
+  laneBranchFlashTimer: 0, // Brief highlight timer when Q/C/E changes lane/branch
   status: "STOPPED", // "MOVING" | "STOPPED"
   activeInput: 0, // 1 = W held, -1 = S held, 0 = none
 };
@@ -67,10 +68,18 @@ function setBranchChoice(side) {
   if (side === "center" || side === 0) {
     if (Array.isArray(currentLevelConfig.branchRoute.centerControlPoints)) {
       loadState.branchChoice = "center";
+      loadState.laneBranchFlashTimer = 0.55;
+      if (typeof playAudioSfx === "function") {
+        playAudioSfx("branch");
+      }
     }
     return;
   }
   loadState.branchChoice = side === "port" || side < 0 ? "port" : "starboard";
+  loadState.laneBranchFlashTimer = 0.55;
+  if (typeof playAudioSfx === "function") {
+    playAudioSfx("branch");
+  }
 }
 
 /**
@@ -86,6 +95,10 @@ function setLaneChoice(side) {
     return;
   }
   loadState.laneChoice = side < 0 ? -1 : 1;
+  loadState.laneBranchFlashTimer = 0.55;
+  if (typeof playAudioSfx === "function") {
+    playAudioSfx("branch");
+  }
 }
 
 /**
@@ -204,6 +217,7 @@ function initLoad(route) {
   loadState.targetLaneOffset = 0;
   loadState.branchChoice = "port";
   loadState.branchLocked = false;
+  loadState.laneBranchFlashTimer = 0;
   loadState.status = "STOPPED";
   loadState.activeInput = 0;
 
@@ -226,6 +240,12 @@ function updateLoad(deltaTime, route) {
   }
 
   const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+  if (loadState.laneBranchFlashTimer > 0) {
+    loadState.laneBranchFlashTimer = Math.max(
+      0,
+      loadState.laneBranchFlashTimer - safeDelta
+    );
+  }
 
   // Read W (forward) and S (backward) movement flags from controlState
   const forward =
@@ -326,11 +346,15 @@ function updateLoad(deltaTime, route) {
   }
 
   // Update movement status and travel direction
+  const prevStatus = loadState.status;
   if (Math.abs(loadState.speed) > 1.5) {
     loadState.status = "MOVING";
     loadState.direction = loadState.speed > 0 ? 1 : -1;
   } else {
     loadState.status = "STOPPED";
+  }
+  if (loadState.status !== prevStatus && typeof playAudioSfx === "function") {
+    playAudioSfx(loadState.status === "MOVING" ? "moveStart" : "moveStop");
   }
 }
 
