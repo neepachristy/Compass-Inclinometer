@@ -1,7 +1,8 @@
 /**
- * Azimuth Needle Inclinometer - Phase 11 (1/3): Storm Foundation
+ * Azimuth Needle Inclinometer - Phase 11 & 16: Storm Foundation
  * Defines storm state constants, patrol hazard definitions (Western Squall and
- * Eastern Gale), shared stormSystemState, and initialization/reset logic.
+ * Eastern Gale), shared stormSystemState (including dynamic gust/shift telemetry),
+ * and initialization/reset logic.
  */
 
 const STORM_STATE_WARNING = "warning";
@@ -21,10 +22,14 @@ const STORM_DEFINITIONS = [
     windDirection: 1, // +1 = Starboard (right), -1 = Port (left)
     maxWindForce: 15, // Degrees/sec inclination drift at storm core
     warningDuration: 4.5,
-    activeDuration: 7.5,
+    activeDuration: 8.5,
     clearingDuration: 4.0,
     initialState: STORM_STATE_WARNING,
     initialTimer: 2.0,
+    gustCycleSeconds: 5.5,
+    gustDurationSeconds: 1.8,
+    shiftCycleSeconds: 7.0,
+    shiftWarningSeconds: 2.2,
   },
   {
     id: "eastern-gale",
@@ -35,12 +40,16 @@ const STORM_DEFINITIONS = [
     moveSpeed: -0.028,
     radius: 60,
     windDirection: -1,
-    maxWindForce: 18,
+    maxWindForce: 17,
     warningDuration: 5.0,
-    activeDuration: 8.0,
+    activeDuration: 9.0,
     clearingDuration: 4.5,
     initialState: STORM_STATE_CLEARING,
     initialTimer: 2.5,
+    gustCycleSeconds: 6.0,
+    gustDurationSeconds: 1.8,
+    shiftCycleSeconds: 7.5,
+    shiftWarningSeconds: 2.2,
   },
 ];
 
@@ -53,6 +62,15 @@ const stormSystemState = {
   activeStormName: "",
   activeWindRate: 0,
   windDirection: 0,
+  effectiveWindDirection: 0,
+  windIntensityRatio: 0, // 0..1.35+ normalized intensity for HUD
+  gustActive: false,
+  gustCountdown: 0,
+  windShiftWarning: false,
+  windShiftCountdown: 0,
+  nextWindDirection: 0,
+  stateTimeRemaining: 0,
+  progressMultiplier: 1,
   screenTintAlpha: 0,
 };
 
@@ -69,6 +87,15 @@ function initStorms(route) {
   stormSystemState.activeStormName = "";
   stormSystemState.activeWindRate = 0;
   stormSystemState.windDirection = 0;
+  stormSystemState.effectiveWindDirection = 0;
+  stormSystemState.windIntensityRatio = 0;
+  stormSystemState.gustActive = false;
+  stormSystemState.gustCountdown = 0;
+  stormSystemState.windShiftWarning = false;
+  stormSystemState.windShiftCountdown = 0;
+  stormSystemState.nextWindDirection = 0;
+  stormSystemState.stateTimeRemaining = 0;
+  stormSystemState.progressMultiplier = 1;
   stormSystemState.screenTintAlpha = 0;
 
   if (!route || !route.centerline || route.totalLength <= 0) {
@@ -92,6 +119,8 @@ function initStorms(route) {
       moveSpeed: def.moveSpeed,
       radius: def.radius,
       windDirection: def.windDirection,
+      targetWindDirection: def.windDirection,
+      effectiveWindDirection: def.windDirection,
       maxWindForce: def.maxWindForce,
       warningDuration: def.warningDuration,
       activeDuration: def.activeDuration,
@@ -99,6 +128,15 @@ function initStorms(route) {
       state: def.initialState,
       stateTimer: def.initialTimer,
       intensity: def.initialState === STORM_STATE_ACTIVE ? 1 : 0.2,
+      gustCycleSeconds: def.gustCycleSeconds,
+      gustDurationSeconds: def.gustDurationSeconds,
+      gustTimer: 0,
+      gustIntensity: 0,
+      gustActive: false,
+      shiftCycleSeconds: def.shiftCycleSeconds,
+      shiftWarningSeconds: def.shiftWarningSeconds,
+      shiftTimer: 0,
+      windShiftWarning: false,
       x: sample.x,
       y: sample.y,
       tx: sample.tx,

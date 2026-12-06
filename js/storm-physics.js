@@ -1,22 +1,33 @@
 /**
- * Azimuth Needle Inclinometer - Phase 11 (2/3): Storm Movement & Environmental Effects
+ * Azimuth Needle Inclinometer - Phase 11 & 16: Storm Movement & Dynamic Physics
  * Advances storm warning/active/clearing states, patrols storms along ROUTE_GEOMETRY,
- * and applies smooth wind torque to balanceState and inclinometerState.
+ * computes deterministic gusts, gradual wind-direction shifts, and Level 3 difficulty
+ * progression, and applies smooth wind torque to balanceState and inclinometerState.
  */
 
+const STORM_GUST_PEAK_BONUS = 0.35; // +35% wind intensity during peak gust
+const STORM_WIND_SLEW_RATE = 1.6; // Direction units/sec for smooth port<->stbd shift
+const STORM_LEVEL3_MAX_PROG_MULT = 0.35; // Up to +35% intensity near FINISH in Level 3
+
 /**
- * Advances a single storm's state machine (warning -> active -> clearing)
- * and smooth intensity easing.
+ * Advances a single storm's state machine (warning -> active -> clearing),
+ * smooth intensity easing, deterministic gusts, and gradual wind-direction shifts.
  *
  * @param {Object} storm - Individual storm object from stormSystemState.storms.
  * @param {number} deltaTime - Elapsed frame time in seconds.
+ * @param {boolean} dynamicEnabled - True when Level 3 dynamic storms are active.
  */
-function updateSingleStormState(storm, deltaTime) {
+function updateSingleStormState(storm, deltaTime, dynamicEnabled) {
   storm.stateTimer += deltaTime;
 
   if (storm.state === STORM_STATE_WARNING) {
     const targetIntensity = 0.28;
     storm.intensity += (targetIntensity - storm.intensity) * Math.min(1, deltaTime * 3);
+    storm.gustTimer = 0;
+    storm.gustIntensity = 0;
+    storm.gustActive = false;
+    storm.windShiftWarning = false;
+
     if (storm.stateTimer >= storm.warningDuration) {
       storm.state = STORM_STATE_ACTIVE;
       storm.stateTimer = 0;
@@ -24,19 +35,83 @@ function updateSingleStormState(storm, deltaTime) {
   } else if (storm.state === STORM_STATE_ACTIVE) {
     const targetIntensity = 1.0;
     storm.intensity += (targetIntensity - storm.intensity) * Math.min(1, deltaTime * 2.5);
+
+    if (dynamicEnabled) {
+      // 1. Periodic deterministic wind gust cycle
+      storm.gustTimer += deltaTime;
+      const gustStart = Math.max(0.5, storm.gustCycleSeconds - storm.gustDurationSeconds);
+      if (storm.gustTimer >= storm.gustCycleSeconds) {
+        storm.gustTimer -= storm.gustCycleSeconds;
+      }
+
+      if (storm.gustTimer >= gustStart) {
+        const gustPhase = (storm.gustTimer - gustStart) / storm.gustDurationSeconds;
+        storm.gustIntensity = Math.sin(Math.PI * gustPhase) * STORM_GUST_PEAK_BONUS;
+        storm.gustActive = true;
+      } else {
+        storm.gustIntensity = 0;
+        storm.gustActive = false;
+      }
+
+      // 2. Gradual wind-direction shift with advance warning window
+      storm.shiftTimer += deltaTime;
+      const shiftWarnStart = Math.max(0.5, storm.shiftCycleSeconds - storm.shiftWarningSeconds);
+      storm.windShiftWarning = storm.shiftTimer >= shiftWarnStart;
+
+      if (storm.shiftTimer >= storm.shiftCycleSeconds) {
+        storm.shiftTimer -= storm.shiftCycleSeconds;
+        storm.targetWindDirection = -storm.targetWindDirection;
+        storm.windShiftWarning = false;
+      }
+    } else {
+      storm.gustIntensity = 0;
+      storm.gustActive = false;
+      storm.windShiftWarning = false;
+    }
+
     if (storm.stateTimer >= storm.activeDuration) {
       storm.state = STORM_STATE_CLEARING;
       storm.stateTimer = 0;
+      storm.gustIntensity = 0;
+      storm.gustActive = false;
+      storm.windShiftWarning = false;
     }
   } else {
     // STORM_STATE_CLEARING
     const targetIntensity = 0.05;
     storm.intensity += (targetIntensity - storm.intensity) * Math.min(1, deltaTime * 2.2);
+    storm.gustIntensity = 0;
+    storm.gustActive = false;
+    storm.windShiftWarning = false;
+
     if (storm.stateTimer >= storm.clearingDuration) {
       storm.state = STORM_STATE_WARNING;
       storm.stateTimer = 0;
     }
   }
+
+  // Smoothly slew effectiveWindDirection toward targetWindDirection (no instant snaps)
+  const dirDiff = storm.targetWindDirection - storm.effectiveWindDirection;
+  const maxSlew = STORM_WIND_SLEW_RATE * deltaTime;
+  if (Math.abs(dirDiff) <= maxSlew) {
+    storm.effectiveWindDirection = storm.targetWindDirection;
+  } else {
+    storm.effectiveWindDirection += Math.sign(dirDiff) * maxSlew;
+  }
+  storm.windDirection = storm.effectiveWindDirection >= 0 ? 1 : -1;
+}
+
+/**
+ * Returns remaining seconds in the given storm's current lifecycle phase.
+ */
+function getStormPhaseRemaining(storm) {
+  if (storm.state === STORM_STATE_WARNING) {
+    return Math.max(0, storm.warningDuration - storm.stateTimer);
+  }
+  if (storm.state === STORM_STATE_ACTIVE) {
+    return Math.max(0, storm.activeDuration - storm.stateTimer);
+  }
+  return Math.max(0, storm.clearingDuration - storm.stateTimer);
 }
 
 /**
@@ -54,6 +129,17 @@ function updateStorms(deltaTime, route, load, balance) {
   }
 
   const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+  const dynamicEnabled =
+    typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 3;
+
+  const cargoProgress =
+    load && Number.isFinite(load.progress)
+      ? Math.max(0, Math.min(1, load.progress))
+      : 0;
+  const progressMultiplier = dynamicEnabled
+    ? 1 + STORM_LEVEL3_MAX_PROG_MULT * cargoProgress
+    : 1;
+
   let totalWindRate = 0;
   let inStorm = false;
   let nearStorm = false;
@@ -61,12 +147,15 @@ function updateStorms(deltaTime, route, load, balance) {
   let anyWarning = false;
   let activeName = "";
   let dominantDir = 0;
+  let dominantEffectiveDir = 0;
+  let nearestDist = Infinity;
+  let focalStorm = null;
 
   for (let i = 0; i < stormSystemState.storms.length; i++) {
     const storm = stormSystemState.storms[i];
 
-    // 1. State transition & intensity easing
-    updateSingleStormState(storm, safeDelta);
+    // 1. State transition, gusts, and direction shifts
+    updateSingleStormState(storm, safeDelta, dynamicEnabled);
 
     // 2. Smooth patrol movement along route bounds
     storm.progress += storm.moveSpeed * safeDelta;
@@ -95,6 +184,11 @@ function updateStorms(deltaTime, route, load, balance) {
     // 3. Check proximity to cargo vessel and compute smooth wind torque
     if (load && Number.isFinite(load.x) && Number.isFinite(load.y)) {
       const dist = Math.hypot(load.x - storm.x, load.y - storm.y);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        focalStorm = storm;
+      }
+
       const outerReach = storm.radius + 32;
 
       if (dist <= outerReach && storm.state !== STORM_STATE_CLEARING) {
@@ -102,19 +196,24 @@ function updateStorms(deltaTime, route, load, balance) {
           inStorm = true;
           activeName = storm.name;
           dominantDir = storm.windDirection;
+          dominantEffectiveDir = storm.effectiveWindDirection;
         } else {
           nearStorm = true;
           if (!activeName) {
             activeName = storm.name;
+            dominantDir = storm.windDirection;
+            dominantEffectiveDir = storm.effectiveWindDirection;
           }
         }
 
         const falloff = Math.max(0, 1 - dist / outerReach);
         const stateFactor = storm.state === STORM_STATE_ACTIVE ? 1.0 : 0.18;
+        const effectiveIntensity = storm.intensity + storm.gustIntensity;
         const windRate =
-          storm.windDirection *
+          storm.effectiveWindDirection *
           storm.maxWindForce *
-          storm.intensity *
+          effectiveIntensity *
+          progressMultiplier *
           falloff *
           stateFactor;
         totalWindRate += windRate;
@@ -126,7 +225,30 @@ function updateStorms(deltaTime, route, load, balance) {
   stormSystemState.cargoNearStorm = nearStorm;
   stormSystemState.activeStormName = activeName;
   stormSystemState.activeWindRate = totalWindRate;
-  stormSystemState.windDirection = dominantDir;
+  stormSystemState.progressMultiplier = progressMultiplier;
+
+  const hudStorm = focalStorm || stormSystemState.storms[0] || null;
+  if (hudStorm) {
+    stormSystemState.windDirection = dominantDir || hudStorm.windDirection;
+    stormSystemState.effectiveWindDirection =
+      dominantDir !== 0 ? dominantEffectiveDir : hudStorm.effectiveWindDirection;
+    stormSystemState.windIntensityRatio =
+      (hudStorm.intensity + hudStorm.gustIntensity) * progressMultiplier;
+    stormSystemState.gustActive = hudStorm.gustActive;
+    stormSystemState.gustCountdown = Math.max(
+      0,
+      Math.max(0.5, hudStorm.gustCycleSeconds - hudStorm.gustDurationSeconds) -
+        hudStorm.gustTimer
+    );
+    stormSystemState.windShiftWarning = hudStorm.windShiftWarning;
+    stormSystemState.windShiftCountdown = Math.max(
+      0,
+      hudStorm.shiftCycleSeconds - hudStorm.shiftTimer
+    );
+    stormSystemState.nextWindDirection = -hudStorm.targetWindDirection;
+    stormSystemState.stateTimeRemaining = getStormPhaseRemaining(hudStorm);
+  }
+
   stormSystemState.overallStatus = inStorm
     ? "ACTIVE"
     : nearStorm || anyWarning
@@ -136,7 +258,8 @@ function updateStorms(deltaTime, route, load, balance) {
     : "CLEARING";
 
   // Smooth environmental screen tint when inside or near an active storm
-  const targetTint = inStorm ? 0.16 : nearStorm ? 0.06 : 0;
+  const gustTint = stormSystemState.gustActive && inStorm ? 0.05 : 0;
+  const targetTint = (inStorm ? 0.16 : nearStorm ? 0.06 : 0) + gustTint;
   stormSystemState.screenTintAlpha +=
     (targetTint - stormSystemState.screenTintAlpha) * Math.min(1, safeDelta * 3.5);
 
