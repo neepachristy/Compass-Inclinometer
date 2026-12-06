@@ -300,6 +300,21 @@ function handleKeyDown(event) {
     return;
   }
 
+  // Switch between Port (Q) and Starboard (E) lanes in split-lane levels
+  if (event.key === "q" || event.key === "Q" || event.key === "e" || event.key === "E") {
+    if (
+      !event.repeat &&
+      typeof currentScreen !== "undefined" &&
+      currentScreen === SCREEN_ROUTE &&
+      transitionPhase === "idle" &&
+      (typeof scoringState === "undefined" || !scoringState.runFinished) &&
+      typeof setLaneChoice === "function"
+    ) {
+      setLaneChoice(event.key === "q" || event.key === "Q" ? -1 : 1);
+    }
+    return;
+  }
+
   const action = getInclinationKeyAction(event);
   if (!action) {
     return;

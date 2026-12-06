@@ -7,6 +7,7 @@
 const LOAD_MAX_SPEED = 115; // Maximum speed in virtual units per second
 const LOAD_ACCELERATION = 240; // Acceleration rate in units/sec^2
 const LOAD_DECELERATION = 300; // Deceleration rate when movement keys are released
+const LANE_SWITCH_SPEED = 75; // Smooth lateral lane transition speed (units/sec)
 
 // Reusable load state
 const loadState = {
@@ -17,9 +18,27 @@ const loadState = {
   speed: 0,
   direction: 1, // 1 = forward, -1 = backward
   rotation: 0, // Tangent heading in radians
+  laneChoice: 0, // -1 = Port (Q), +1 = Starboard (E), 0 = Center
+  laneOffset: 0, // Current smoothed lateral lane offset
+  targetLaneOffset: 0,
   status: "STOPPED", // "MOVING" | "STOPPED"
   activeInput: 0, // 1 = W held, -1 = S held, 0 = none
 };
+
+/**
+ * Sets the desired split-lane choice (-1 Port, +1 Starboard) for split-lane levels.
+ *
+ * @param {number} side - -1 for Port (Q) or +1 for Starboard (E).
+ */
+function setLaneChoice(side) {
+  if (
+    typeof currentLevelConfig === "undefined" ||
+    !currentLevelConfig.splitLane
+  ) {
+    return;
+  }
+  loadState.laneChoice = side < 0 ? -1 : 1;
+}
 
 /**
  * Samples position and unit tangent along the route centerline at a given
@@ -89,6 +108,9 @@ function initLoad(route) {
   loadState.progress = 0;
   loadState.speed = 0;
   loadState.direction = 1;
+  loadState.laneChoice = 0;
+  loadState.laneOffset = 0;
+  loadState.targetLaneOffset = 0;
   loadState.status = "STOPPED";
   loadState.activeInput = 0;
 
@@ -182,6 +204,27 @@ function updateLoad(deltaTime, route) {
   loadState.y = sample.y;
   loadState.rotation = Math.atan2(sample.ty, sample.tx);
 
+  // Smoothly interpolate lateral lane offset inside split-lane sections
+  const split =
+    typeof currentLevelConfig !== "undefined" ? currentLevelConfig.splitLane : null;
+  if (
+    split &&
+    loadState.progress >= split.startProgress &&
+    loadState.progress <= split.endProgress
+  ) {
+    loadState.targetLaneOffset = loadState.laneChoice * split.laneOffset;
+  } else {
+    loadState.targetLaneOffset = 0;
+  }
+
+  const laneDiff = loadState.targetLaneOffset - loadState.laneOffset;
+  const maxStep = LANE_SWITCH_SPEED * safeDelta;
+  if (Math.abs(laneDiff) <= maxStep) {
+    loadState.laneOffset = loadState.targetLaneOffset;
+  } else {
+    loadState.laneOffset += Math.sign(laneDiff) * maxStep;
+  }
+
   // Update movement status and travel direction
   if (Math.abs(loadState.speed) > 1.5) {
     loadState.status = "MOVING";
@@ -201,17 +244,19 @@ function updateLoad(deltaTime, route) {
 function drawLoad(ctx, state, time) {
   const hasTippingModule = typeof tippingState !== "undefined";
   const hasCollisionModule = typeof collisionState !== "undefined";
-  const lateralOffset = hasTippingModule ? tippingState.lateralOffset : 0;
+  const laneOffset = Number.isFinite(state.laneOffset) ? state.laneOffset : 0;
+  const tipLateralOffset = hasTippingModule ? tippingState.lateralOffset : 0;
+  const totalLateral = laneOffset + tipLateralOffset;
   const tipRoll = hasTippingModule ? tippingState.tipRollAngle : 0;
   const tipState = hasTippingModule ? tippingState.tipState : "stable";
   const tipProgress = hasTippingModule ? tippingState.tipProgress : 0;
   const isColliding = hasCollisionModule ? collisionState.isColliding : false;
 
-  // Apply lateral tipping drift perpendicular to travel heading
+  // Apply lane offset and lateral tipping drift perpendicular to travel heading
   const nx = -Math.sin(state.rotation);
   const ny = Math.cos(state.rotation);
-  const drawX = state.x + nx * lateralOffset;
-  const drawY = state.y + ny * lateralOffset;
+  const drawX = state.x + nx * totalLateral;
+  const drawY = state.y + ny * totalLateral;
 
   ctx.save();
   ctx.translate(drawX, drawY);
@@ -382,15 +427,16 @@ function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
   ctx.fillText(`${progressPct}%`, pillX + pillW - 14, pillY + pillH * 0.5);
 
   // Subtle bottom-center controls legend
+  const hasSplitLane =
+    typeof currentLevelConfig !== "undefined" && Boolean(currentLevelConfig.splitLane);
+  const legendText = hasSplitLane
+    ? "Q / E: Port/Stbd Lane   \u2022   \u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode"
+    : "\u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode   \u2022   Drag Instrument";
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
   ctx.font = '500 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = "rgba(186, 230, 253, 0.58)";
-  ctx.fillText(
-    "\u2191 \u2193 / A D: Tilt Rig   \u2022   F: Friction Mode   \u2022   Drag Instrument",
-    centerX,
-    viewHeight - 10
-  );
+  ctx.fillText(legendText, centerX, viewHeight - 10);
 
   drawMovementInstructions(ctx, viewWidth, viewHeight, state);
 
