@@ -1,7 +1,7 @@
 /**
- * Azimuth Needle Inclinometer - Phase 13: Level 1 Design & Configuration
- * Defines Level 1 (Beginner) route, target objective, friction, balance thresholds,
- * storm toggle, and completion time thresholds without duplicating core systems.
+ * Azimuth Needle Inclinometer - Phase 13 & 14: Level Configurations & Target Objectives
+ * Defines Level 1 (Calm Harbor) and Level 2 (Divided Currents) with modular
+ * route geometry, multi-target tracking, friction, balance, and star thresholds.
  */
 
 const LEVEL_1_CONFIG = {
@@ -22,6 +22,7 @@ const LEVEL_1_CONFIG = {
     { x: 722, y: 332 }, // FINISH: East Harbor
   ],
   trackHalfWidth: 26, // Generous 52px navigable channel width
+  splitLane: null,
   startingFrictionMode: "HIGH_FRICTION",
   stormsEnabled: false, // Storms disabled for Level 1; global storm system preserved
   balanceThresholds: {
@@ -37,20 +38,88 @@ const LEVEL_1_CONFIG = {
     twoStarMinStability: 55,
     twoStarMaxMistakes: 3,
   },
-  target: {
-    progress: 0.52,
-    captureRadius: 24,
-    label: "TARGET",
-  },
+  targets: [
+    {
+      id: "t1",
+      progress: 0.52,
+      laneOffset: 0,
+      captureRadius: 24,
+      label: "TARGET",
+    },
+  ],
 };
 
-// Active level configuration and runtime objective state
+const LEVEL_2_CONFIG = {
+  id: 2,
+  name: "Chart 02: Divided Currents",
+  difficulty: "Moderate",
+  // Winding switchback route with a split-lane divided-current channel
+  routeControlPoints: [
+    { x: 95, y: 544 },  // START: Southwest Channel
+    { x: 248, y: 542 }, // South Strait
+    { x: 332, y: 482 }, // Turn north past Basalt Outcrop
+    { x: 282, y: 362 }, // Switchback bend 1
+    { x: 258, y: 252 }, // West channel
+    { x: 342, y: 168 }, // Curve into Northern Strait
+    { x: 468, y: 165 }, // Northern Basin
+    { x: 556, y: 222 }, // Curve past Beacon Cay
+    { x: 482, y: 304 }, // Switchback hairpin 2
+    { x: 462, y: 408 }, // Southbound sweep
+    { x: 536, y: 486 }, // Switchback bend 3
+    { x: 642, y: 348 }, // East Channel approach
+    { x: 726, y: 324 }, // FINISH: East Harbor
+  ],
+  trackHalfWidth: 30, // Wide 60px channel to accommodate Port (-13) and Starboard (+13) lanes
+  splitLane: {
+    startProgress: 0.22,
+    endProgress: 0.78,
+    laneOffset: 13,
+  },
+  startingFrictionMode: "HIGH_FRICTION",
+  stormsEnabled: false,
+  balanceThresholds: {
+    cautionThreshold: 17,
+    unstableThreshold: 29,
+    maxInclination: 42,
+  },
+  starThresholds: {
+    threeStarMaxTime: 48,
+    threeStarMinStability: 78,
+    threeStarMaxMistakes: 1,
+    twoStarMaxTime: 75,
+    twoStarMinStability: 60,
+    twoStarMaxMistakes: 2,
+  },
+  targets: [
+    {
+      id: "t1",
+      progress: 0.36,
+      laneOffset: -13, // Port (left) lane
+      captureRadius: 20,
+      label: "T1",
+    },
+    {
+      id: "t2",
+      progress: 0.68,
+      laneOffset: 13, // Starboard (right) lane
+      captureRadius: 20,
+      label: "T2",
+    },
+  ],
+};
+
+const LEVELS_BY_ID = {
+  1: LEVEL_1_CONFIG,
+  2: LEVEL_2_CONFIG,
+};
+
+// Active level configuration and runtime objective state (defaults to Level 1)
+let selectedLevelId = 1;
 let currentLevelConfig = LEVEL_1_CONFIG;
 
 const levelState = {
   levelId: 1,
-  targetX: 0,
-  targetY: 0,
+  targets: [],
   targetReached: false,
   targetJustReachedTimer: 0,
   finishBlockedMessageTimer: 0,
@@ -66,40 +135,77 @@ function getActiveLevelConfig() {
 }
 
 /**
- * Initializes or resets Level 1 settings across balance, friction,
- * scoring thresholds, and the route target objective.
+ * Selects the active level (1 or 2) without starting a run yet.
+ *
+ * @param {number} levelId - 1 or 2.
+ * @returns {Object} Selected level configuration.
+ */
+function selectLevel(levelId) {
+  const cfg = LEVELS_BY_ID[levelId] || LEVEL_1_CONFIG;
+  selectedLevelId = cfg.id;
+  currentLevelConfig = cfg;
+  return cfg;
+}
+
+/**
+ * Initializes or resets the active level's settings across balance, friction,
+ * scoring thresholds, and route target objectives.
  *
  * @param {Object} route - Precomputed ROUTE_GEOMETRY.
- * @param {Object} [config=LEVEL_1_CONFIG] - Level configuration to apply.
+ * @param {Object} [config] - Level configuration to apply (defaults to active level).
  */
-function initLevel(route, config = LEVEL_1_CONFIG) {
-  currentLevelConfig = config || LEVEL_1_CONFIG;
+function initLevel(route, config) {
+  currentLevelConfig = config || LEVELS_BY_ID[selectedLevelId] || LEVEL_1_CONFIG;
+  selectedLevelId = currentLevelConfig.id;
   levelState.levelId = currentLevelConfig.id;
+  levelState.targets = [];
   levelState.targetReached = false;
   levelState.targetJustReachedTimer = 0;
   levelState.finishBlockedMessageTimer = 0;
 
-  // Apply beginner-friendly balance thresholds
+  // Apply level-specific balance thresholds
   if (typeof setBalanceThresholds === "function" && currentLevelConfig.balanceThresholds) {
     setBalanceThresholds(currentLevelConfig.balanceThresholds);
   }
 
-  // Start Level 1 in HIGH FRICTION mode
+  // Apply starting friction mode
   if (typeof initFriction === "function" && currentLevelConfig.startingFrictionMode) {
     initFriction(currentLevelConfig.startingFrictionMode);
   }
 
-  // Position target along the active route geometry
+  // Position all level targets along the active route geometry (including laneOffset)
+  const rawTargets = Array.isArray(currentLevelConfig.targets)
+    ? currentLevelConfig.targets
+    : currentLevelConfig.target
+    ? [currentLevelConfig.target]
+    : [];
+
   if (route && route.totalLength > 0 && typeof sampleRouteAtDistance === "function") {
-    const targetDist = currentLevelConfig.target.progress * route.totalLength;
-    const sample = sampleRouteAtDistance(route, targetDist);
-    levelState.targetX = sample.x;
-    levelState.targetY = sample.y;
+    for (let i = 0; i < rawTargets.length; i++) {
+      const t = rawTargets[i];
+      const targetDist = t.progress * route.totalLength;
+      const sample = sampleRouteAtDistance(route, targetDist);
+      const nx = -sample.ty;
+      const ny = sample.tx;
+      const offset = Number.isFinite(t.laneOffset) ? t.laneOffset : 0;
+
+      levelState.targets.push({
+        id: t.id || `t${i + 1}`,
+        label: t.label || "TARGET",
+        progress: t.progress,
+        laneOffset: offset,
+        captureRadius: Number.isFinite(t.captureRadius) ? t.captureRadius : 22,
+        x: sample.x + nx * offset,
+        y: sample.y + ny * offset,
+        reached: false,
+      });
+    }
   }
 }
 
 /**
- * Checks whether the cargo vessel has reached the Level 1 target objective.
+ * Checks whether the cargo vessel's actual world position (including laneOffset
+ * and tipping lateralOffset) has reached each target objective.
  *
  * @param {number} deltaTime - Elapsed frame time in seconds.
  * @param {Object} load - Current loadState.
@@ -120,107 +226,143 @@ function updateLevelObjective(deltaTime, load) {
     );
   }
 
-  if (levelState.targetReached || !load || !Number.isFinite(load.x) || !Number.isFinite(load.y)) {
+  if (
+    levelState.targetReached ||
+    !load ||
+    !Number.isFinite(load.x) ||
+    !Number.isFinite(load.y)
+  ) {
     return;
   }
 
-  const cfg = getActiveLevelConfig();
-  const dist = Math.hypot(load.x - levelState.targetX, load.y - levelState.targetY);
-  if (dist <= cfg.target.captureRadius) {
-    levelState.targetReached = true;
+  // Compute actual cargo world coordinates including lane offset and tipping drift
+  const laneOffset = Number.isFinite(load.laneOffset) ? load.laneOffset : 0;
+  const tipOffset =
+    typeof tippingState !== "undefined" && Number.isFinite(tippingState.lateralOffset)
+      ? tippingState.lateralOffset
+      : 0;
+  const totalLateral = laneOffset + tipOffset;
+  const nx = -Math.sin(load.rotation || 0);
+  const ny = Math.cos(load.rotation || 0);
+  const cargoX = load.x + nx * totalLateral;
+  const cargoY = load.y + ny * totalLateral;
+
+  let newlyReachedTarget = null;
+  for (let i = 0; i < levelState.targets.length; i++) {
+    const t = levelState.targets[i];
+    if (t.reached) {
+      continue;
+    }
+    const dist = Math.hypot(cargoX - t.x, cargoY - t.y);
+    if (dist <= t.captureRadius) {
+      t.reached = true;
+      newlyReachedTarget = t;
+    }
+  }
+
+  const allReached =
+    levelState.targets.length > 0 &&
+    levelState.targets.every((t) => t.reached);
+  levelState.targetReached = allReached;
+
+  if (newlyReachedTarget) {
     levelState.targetJustReachedTimer = 2.0;
     if (typeof triggerScoringFeedback === "function") {
-      triggerScoringFeedback("TARGET REACHED!", "#34d399");
+      const msg = allReached
+        ? levelState.targets.length > 1
+          ? "ALL TARGETS REACHED!"
+          : "TARGET REACHED!"
+        : `${newlyReachedTarget.label} REACHED!`;
+      triggerScoringFeedback(msg, "#34d399");
     }
   }
 }
 
 /**
- * Draws the Level 1 target beacon along the route (clearly distinct from START/FINISH).
+ * Draws all target beacons for the active level along the route.
  *
  * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
  * @param {number} time - Elapsed animation time in seconds.
  */
 function drawLevelTarget(ctx, time) {
-  if (!Number.isFinite(levelState.targetX) || !Number.isFinite(levelState.targetY)) {
-    return;
-  }
+  for (let i = 0; i < levelState.targets.length; i++) {
+    const t = levelState.targets[i];
+    if (!Number.isFinite(t.x) || !Number.isFinite(t.y)) {
+      continue;
+    }
 
-  const x = levelState.targetX;
-  const y = levelState.targetY;
-  const reached = levelState.targetReached;
-  const pulse = 0.5 + 0.5 * Math.sin(time * 3.0);
+    const x = t.x;
+    const y = t.y;
+    const reached = t.reached;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3.0 + i * 1.4);
 
-  ctx.save();
+    ctx.save();
 
-  // Target halo
-  const glowRgb = reached ? "52, 211, 153" : "56, 189, 248";
-  const halo = ctx.createRadialGradient(x, y, 4, x, y, 26 + pulse * 4);
-  halo.addColorStop(0, `rgba(${glowRgb}, ${reached ? 0.35 : 0.45})`);
-  halo.addColorStop(1, `rgba(${glowRgb}, 0)`);
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(x, y, 30, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Outer dashed target ring
-  ctx.strokeStyle = reached ? "#34d399" : "#38bdf8";
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash(reached ? [] : [5, 4]);
-  ctx.beginPath();
-  ctx.arc(x, y, 15 + (reached ? 0 : pulse * 2.5), 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Inner reticle / checkmark
-  ctx.fillStyle = "rgba(8, 25, 47, 0.9)";
-  ctx.beginPath();
-  ctx.arc(x, y, 9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = reached ? "#34d399" : "#fde047";
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  if (reached) {
-    ctx.strokeStyle = "#34d399";
-    ctx.lineWidth = 1.8;
+    const glowRgb = reached ? "52, 211, 153" : "56, 189, 248";
+    const halo = ctx.createRadialGradient(x, y, 4, x, y, 24 + pulse * 4);
+    halo.addColorStop(0, `rgba(${glowRgb}, ${reached ? 0.35 : 0.45})`);
+    halo.addColorStop(1, `rgba(${glowRgb}, 0)`);
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.moveTo(x - 4, y);
-    ctx.lineTo(x - 1, y + 3);
-    ctx.lineTo(x + 4.5, y - 3.5);
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = "#fde047";
-    ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.arc(x, y, 28, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = reached ? "#34d399" : "#38bdf8";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash(reached ? [] : [5, 4]);
+    ctx.beginPath();
+    ctx.arc(x, y, 13 + (reached ? 0 : pulse * 2.5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "rgba(8, 25, 47, 0.9)";
+    ctx.beginPath();
+    ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = reached ? "#34d399" : "#fde047";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    if (reached) {
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x - 3.5, y);
+      ctx.lineTo(x - 0.8, y + 2.8);
+      ctx.lineTo(x + 4, y - 3);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#fde047";
+      ctx.beginPath();
+      ctx.arc(x, y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const label = reached ? `${t.label} \u2713` : t.label;
+    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+    const pillW = ctx.measureText(label).width + 10;
+    const pillH = 14;
+    const pillY = y - 21;
+
+    ctx.fillStyle = "rgba(4, 11, 24, 0.9)";
+    ctx.strokeStyle = reached ? "#34d399" : "#38bdf8";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x - pillW * 0.5, pillY - pillH * 0.5, pillW, pillH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = reached ? "#34d399" : "#e0f2fe";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x, pillY + 0.5);
+
+    ctx.restore();
   }
-
-  // Target label pill
-  const label = reached ? "TARGET \u2713" : "TARGET";
-  ctx.font = '700 8.5px "Segoe UI", system-ui, sans-serif';
-  const pillW = ctx.measureText(label).width + 12;
-  const pillH = 15;
-  const pillY = y - 24;
-
-  ctx.fillStyle = "rgba(4, 11, 24, 0.9)";
-  ctx.strokeStyle = reached ? "#34d399" : "#38bdf8";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(x - pillW * 0.5, pillY - pillH * 0.5, pillW, pillH, 4);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = reached ? "#34d399" : "#e0f2fe";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, x, pillY + 0.5);
-
-  ctx.restore();
 }
 
 /**
- * Draws a warning banner if the player reaches FINISH before reaching the target.
+ * Draws a warning banner if the player reaches FINISH before collecting all targets.
  */
 function drawLevelStatusHUD(ctx, viewWidth) {
   if (levelState.finishBlockedMessageTimer <= 0) {
@@ -229,7 +371,7 @@ function drawLevelStatusHUD(ctx, viewWidth) {
 
   ctx.save();
   const centerX = viewWidth * 0.5;
-  const pillW = 246;
+  const pillW = 266;
   const pillH = 22;
   const pillX = centerX - pillW * 0.5;
   const pillY = 98;
@@ -242,11 +384,16 @@ function drawLevelStatusHUD(ctx, viewWidth) {
   ctx.fill();
   ctx.stroke();
 
+  const text =
+    levelState.targets.length > 1
+      ? "REACH BOTH TARGETS BEFORE FINISHING!"
+      : "REACH THE TARGET BEFORE FINISHING!";
+
   ctx.fillStyle = "#fde68a";
   ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("REACH THE TARGET BEFORE FINISHING!", centerX, pillY + pillH * 0.5 + 0.5);
+  ctx.fillText(text, centerX, pillY + pillH * 0.5 + 0.5);
 
   ctx.restore();
 }
