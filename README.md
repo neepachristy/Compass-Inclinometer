@@ -109,8 +109,31 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - **Throttled Sound Effects**: Synthesized feedback for cargo movement/stopping, boundary/hazard collisions, tipping alerts, inclinometer warnings, target collection, friction switching, storm gusts, branch/lane selection, level completion, and Level 5 final victory.
   - **Audio Settings UI & Persistence**: Compact bottom-left speaker button (`🔊` / `🔇`) and settings panel (`Music ON/OFF`, `SFX ON/OFF`, `Music Vol`, `SFX Vol`, `Mute All`), saved separately under `azimuth_inclinometer_audio_v1` in `localStorage` with safe fallback defaults.
 
+## Technologies Used
+
+- **HTML5 Canvas 2D**: Full-viewport nautical cartography, Catmull-Rom spline routes, instrument dials, storms, currents, and victory overlays.
+- **CSS3**: Responsive layout, glassmorphic nautical action buttons, level selector pills, and audio controls.
+- **Vanilla JavaScript (ES6+)**: Modular 21-file architecture using `requestAnimationFrame` with `deltaTime` physics, `localStorage` persistence, and zero external frameworks or libraries.
+- **Web Audio API**: Procedural background music and throttled sound effects.
+
 ## How to Run
 
 1. Open `index.html` directly in any modern web browser, **or**
 2. Serve the project directory with a local static server (for example, `python -m http.server 8000` or VS Code Live Server) and visit `http://localhost:8000`.
 3. Confirm the nautical chart, animated waves, compass rose, and title render cleanly and resize smoothly without distortion when the window is resized.
+
+## Evaluation & Submission Guide
+
+1. **Title Screen & Progression**:
+   - Level 1 (`LVL 1 • CALM HARBOR`) is unlocked by default; Levels 2–5 show lock indicators (`🔒`) until the preceding level is completed.
+   - Progress is persisted in `localStorage` under `azimuth_inclinometer_progress_v1`.
+2. **Core Controls**:
+   - `W` / `S`: Move cargo forward / backward.
+   - `ArrowUp` / `D` and `ArrowDown` / `A` (or click-and-drag the Inclinometer / Plumb-Bob panel): Counteract tilt and stabilize cargo.
+   - `F`: Toggle `HIGH FRICTION` / `ZERO FRICTION` (overridden inside automatic friction zones on Levels 3–5).
+   - `Q` / `E`: Switch lanes on Level 2, or select Port/Starboard branches on Levels 4–5 (`C` selects the Center / Tempest Eye branch on Level 5).
+   - `R`: Replay the active chart after completion.
+3. **Audio Controls**:
+   - Click the bottom-left speaker button (`🔊`) to toggle Music/SFX, adjust volumes, or mute all audio (`azimuth_inclinometer_audio_v1`).
+4. **Completing the Final Chart (Level 5)**:
+   - Collect `T1` (Port outer current), `T2` (Center Tempest Eye), and `T3` (post-merge narrows) by reversing (`S`) back to the fork as needed, then cross `FINISH` to trigger **TEMPEST CONQUERED**.
