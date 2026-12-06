@@ -11,10 +11,10 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 ├── js/
 │   ├── balance.js       # Plumb-bob visualization, trigonometric displacement, and balance status HUD
 │   ├── collisions.js    # Route boundary collision detection (hull vertices & edges) and markers
-│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, F) and mouse drag input handling
+│   ├── controls.js      # Keyboard (ArrowUp/Down, A/D, W/S, Q/E, F, R) and mouse drag input handling
 │   ├── friction.js      # High-Friction & Zero-Friction movement profiles and HUD badge
 │   ├── inclinometer.js  # Inclinometer rig, azimuth needle, degree readout, and warning states
-│   ├── levels.js        # Level 1 (Beginner) configuration, route target objective, and reset helpers
+│   ├── levels.js        # Level 1 & Level 2 configurations, multi-target objectives, and reset helpers
 │   ├── load.js          # Cargo load object, spline path following, acceleration/deceleration, and HUD
 │   ├── scoring.js       # Scoring foundation: SCORING_CONFIG, shared scoringState, and run lifecycle
 │   ├── scoring-logic.js # Timer, stable-movement points, combo streaks, mistake penalties, and 3-star logic
@@ -27,7 +27,7 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
 └── README.md            # Project documentation and setup instructions
 ```
 
-## Current Status (Phase 13: Level 1 Design and Implementation)
+## Current Status (Phase 14: Level 2 – Divided Currents)
 
 - Full-window (`100vw` x `100vh`) edge-to-edge responsive canvas in `js/main.js` and `style.css` with zero outer margins, borders, or scrollbars, and crisp `devicePixelRatio` scaling.
 - Uniform proportional scaling keeps the `800x600` core map (islands, compass rose, buoys, switchback route, title) uncropped and undistorted on any aspect ratio while extending the ocean, grid, bathymetric contours, and waves across the full screen.
@@ -77,12 +77,12 @@ A 2D browser-based game project built with HTML5 Canvas, CSS3, and vanilla JavaS
   - `js/scoring-logic.js`: Computes elapsed run time, stable-movement points, combo multipliers (`x1`–`x5`), edge-detected mistake penalties, completion bonus, and 1–3 star evaluation.
   - `js/scoring-renderer.js`: Renders the bottom HUD bar (`SCORE`, timer, combo, stars), feedback banners, and the **VOYAGE COMPLETE** summary card (`R` to replay).
 
-- Level 1 Design & Target Objective (`js/levels.js`):
-  - Beginner-friendly wide switchback route (`trackHalfWidth: 26`, `52px` channel), starting in `HIGH FRICTION` mode with forgiving balance thresholds (`22° / 36° / 48°`) and generous 3-star completion targets (`<= 60s`).
-  - Storms are disabled during Level 1 (`stormsEnabled: false`) while preserving the global storm system for later levels.
-  - Adds a distinct `TARGET` beacon along the route that must be reached before `FINISH` completes the voyage.
+- Level 1 & Level 2 (`js/levels.js`), selectable from the Title Screen (`LVL 1 • CALM HARBOR` default, `LVL 2 • DIVIDED CURRENTS`):
+  - **Level 1**: Beginner-friendly wide switchback (`trackHalfWidth: 26`), single `TARGET`, `HIGH FRICTION` start, forgiving balance (`22° / 36° / 48°`), and generous 3-star time (`<= 60s`).
+  - **Level 2 (Divided Currents)**: Split-lane switchback (`trackHalfWidth: 30`, `Q` Port `-13` / `E` Starboard `+13` lane switching), two independent targets (`T1` Port, `T2` Starboard) both required before `FINISH`, `HIGH`/`ZERO` friction switching (`F`), stricter balance (`17° / 29° / 42°`), and faster 3-star time (`<= 48s`).
+  - Storms are disabled for Levels 1 & 2 (`stormsEnabled: false`) while preserving the global storm system.
 
-No multi-level progression (Levels 2–5) or level unlocking are implemented yet.
+No Levels 3–5 or level unlocking are implemented yet.
 
 ## How to Run
 

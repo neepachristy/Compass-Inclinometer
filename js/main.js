@@ -23,6 +23,9 @@ let canvas = null;
 let ctx = null;
 let enterRouteBtn = null;
 let backToMapBtn = null;
+let levelSelectorEl = null;
+let selectLevel1Btn = null;
+let selectLevel2Btn = null;
 
 // Active screen and smooth transition state
 let currentScreen = SCREEN_TITLE;
@@ -159,7 +162,7 @@ const SWITCHBACK_CONTROL_POINTS = [
 
 const TRACK_HALF_WIDTH = 22;
 
-// Precomputed switchback route geometry (uses active Level 1 config when available)
+// Precomputed switchback route geometry (rebuilt per active level)
 const ACTIVE_CONTROL_POINTS =
   typeof LEVEL_1_CONFIG !== "undefined" && LEVEL_1_CONFIG.routeControlPoints
     ? LEVEL_1_CONFIG.routeControlPoints
@@ -169,11 +172,26 @@ const ACTIVE_TRACK_HALF_WIDTH =
     ? LEVEL_1_CONFIG.trackHalfWidth
     : TRACK_HALF_WIDTH;
 
-const ROUTE_GEOMETRY = buildRouteGeometry(
+let ROUTE_GEOMETRY = buildRouteGeometry(
   ACTIVE_CONTROL_POINTS,
   24,
   ACTIVE_TRACK_HALF_WIDTH
 );
+
+/**
+ * Rebuilds ROUTE_GEOMETRY from the currently selected level configuration.
+ */
+function rebuildRouteForActiveLevel() {
+  const cfg =
+    typeof getActiveLevelConfig === "function" ? getActiveLevelConfig() : null;
+  const points =
+    cfg && cfg.routeControlPoints ? cfg.routeControlPoints : SWITCHBACK_CONTROL_POINTS;
+  const halfW =
+    cfg && Number.isFinite(cfg.trackHalfWidth)
+      ? cfg.trackHalfWidth
+      : TRACK_HALF_WIDTH;
+  ROUTE_GEOMETRY = buildRouteGeometry(points, 24, halfW);
+}
 
 /**
  * Creates a fixed pool of subtle drifting atmospheric motes using normalized
@@ -247,13 +265,42 @@ function syncScreenButtons() {
     const showBack = currentScreen === SCREEN_ROUTE && transitionPhase === "idle";
     backToMapBtn.classList.toggle("is-hidden", !showBack);
   }
+  if (levelSelectorEl) {
+    const showSelector = currentScreen === SCREEN_TITLE && transitionPhase === "idle";
+    levelSelectorEl.classList.toggle("is-hidden", !showSelector);
+  }
+}
+
+/**
+ * Updates active level selector pill styling and selects the level config.
+ *
+ * @param {number} levelId - 1 or 2.
+ */
+function handleLevelSelect(levelId) {
+  if (typeof selectLevel === "function") {
+    selectLevel(levelId);
+  }
+  if (selectLevel1Btn) {
+    selectLevel1Btn.classList.toggle("is-active", levelId === 1);
+  }
+  if (selectLevel2Btn) {
+    selectLevel2Btn.classList.toggle("is-active", levelId === 2);
+  }
 }
 
 /**
  * Resets all gameplay systems for a fresh Route Screen run (score, timer, load,
- * balance, tipping, collisions, and storms).
+ * balance, tipping, collisions, and storms) using the currently selected level.
  */
 function resetRouteRun() {
+  rebuildRouteForActiveLevel();
+  const activeCfg =
+    typeof getActiveLevelConfig === "function"
+      ? getActiveLevelConfig()
+      : typeof LEVEL_1_CONFIG !== "undefined"
+      ? LEVEL_1_CONFIG
+      : undefined;
+
   if (typeof resetControlInputs === "function") {
     resetControlInputs();
   }
@@ -282,7 +329,7 @@ function resetRouteRun() {
     initCollisions();
   }
   if (typeof initLevel === "function") {
-    initLevel(ROUTE_GEOMETRY, typeof LEVEL_1_CONFIG !== "undefined" ? LEVEL_1_CONFIG : undefined);
+    initLevel(ROUTE_GEOMETRY, activeCfg);
   }
   if (typeof startScoringRun === "function") {
     startScoringRun();
@@ -389,9 +436,11 @@ function update(deltaTime) {
       typeof checkRouteBoundaryCollision === "function" &&
       typeof loadState !== "undefined"
     ) {
-      const lateralOffset =
+      const laneOffset =
+        typeof loadState.laneOffset === "number" ? loadState.laneOffset : 0;
+      const tipOffset =
         typeof tippingState !== "undefined" ? tippingState.lateralOffset : 0;
-      checkRouteBoundaryCollision(ROUTE_GEOMETRY, loadState, lateralOffset);
+      checkRouteBoundaryCollision(ROUTE_GEOMETRY, loadState, laneOffset + tipOffset);
     }
     if (
       transitionPhase === "idle" &&
@@ -1446,6 +1495,30 @@ function drawTrackSurface(route) {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  // Divided Currents split-lane median divider (Level 2)
+  const split =
+    typeof currentLevelConfig !== "undefined" ? currentLevelConfig.splitLane : null;
+  if (split && route.totalLength > 0) {
+    const startDist = split.startProgress * route.totalLength;
+    const endDist = split.endProgress * route.totalLength;
+    const splitPts = route.centerline.filter(
+      (pt) => pt.distance >= startDist && pt.distance <= endDist
+    );
+    if (splitPts.length >= 2) {
+      tracePolyline(splitPts);
+      ctx.strokeStyle = "rgba(4, 11, 24, 0.78)";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      tracePolyline(splitPts);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
   ctx.restore();
 }
 
@@ -1876,6 +1949,9 @@ function initializeGameCanvas() {
   canvas = document.getElementById("game-canvas");
   enterRouteBtn = document.getElementById("enter-route-btn");
   backToMapBtn = document.getElementById("back-to-map-btn");
+  levelSelectorEl = document.getElementById("level-selector");
+  selectLevel1Btn = document.getElementById("select-level-1-btn");
+  selectLevel2Btn = document.getElementById("select-level-2-btn");
 
   if (!container) {
     console.error("Initialization failed: #game-container element not found.");
@@ -1899,6 +1975,13 @@ function initializeGameCanvas() {
   if (backToMapBtn) {
     backToMapBtn.addEventListener("click", () => switchScreen(SCREEN_TITLE));
   }
+  if (selectLevel1Btn) {
+    selectLevel1Btn.addEventListener("click", () => handleLevelSelect(1));
+  }
+  if (selectLevel2Btn) {
+    selectLevel2Btn.addEventListener("click", () => handleLevelSelect(2));
+  }
+  handleLevelSelect(1);
   syncScreenButtons();
 
   if (typeof initInclinometer === "function") {
