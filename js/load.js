@@ -143,9 +143,11 @@ function updateLoad(deltaTime, route) {
   const inputDir = (forward ? 1 : 0) - (backward ? 1 : 0);
   loadState.activeInput = inputDir;
 
-  // Read active friction profile (fallback to defaults if friction module is absent)
+  // Read effective friction profile (zone override if active, else manual F-key mode)
   const friction =
-    typeof getFrictionSettings === "function"
+    typeof getEffectiveFrictionSettings === "function"
+      ? getEffectiveFrictionSettings(loadState.progress)
+      : typeof getFrictionSettings === "function"
       ? getFrictionSettings()
       : {
           acceleration: LOAD_ACCELERATION,

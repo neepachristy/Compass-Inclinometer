@@ -1487,6 +1487,35 @@ function drawTrackSurface(route) {
   ctx.lineWidth = trackWidth * 0.52;
   ctx.stroke();
 
+  // Alternating friction-zone surface overlays (Level 3)
+  const zones =
+    typeof currentLevelConfig !== "undefined" &&
+    Array.isArray(currentLevelConfig.frictionZones)
+      ? currentLevelConfig.frictionZones
+      : null;
+  if (zones && route.totalLength > 0) {
+    ctx.save();
+    ctx.lineCap = "butt";
+    for (let z = 0; z < zones.length; z++) {
+      const zone = zones[z];
+      const startDist = zone.startProgress * route.totalLength;
+      const endDist = zone.endProgress * route.totalLength;
+      const zonePts = route.centerline.filter(
+        (pt) => pt.distance >= startDist && pt.distance <= endDist
+      );
+      if (zonePts.length >= 2) {
+        const isZero = zone.mode === "ZERO_FRICTION";
+        tracePolyline(zonePts);
+        ctx.strokeStyle = isZero
+          ? "rgba(34, 211, 238, 0.24)"
+          : "rgba(245, 158, 11, 0.24)";
+        ctx.lineWidth = trackWidth - 4;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // Subtle nautical dashed centerline
   tracePolyline(route.centerline);
   ctx.strokeStyle = "rgba(245, 208, 97, 0.34)";

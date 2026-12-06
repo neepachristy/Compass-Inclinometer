@@ -61,6 +61,47 @@ function getFrictionSettings() {
 }
 
 /**
+ * Returns the active level friction zone containing the given route progress,
+ * or null if outside all zones or if the active level has no frictionZones.
+ *
+ * @param {number} progress - Normalized route progress in [0, 1].
+ * @returns {Object|null} Active friction zone definition or null.
+ */
+function getActiveFrictionZone(progress) {
+  if (
+    !Number.isFinite(progress) ||
+    typeof currentLevelConfig === "undefined" ||
+    !Array.isArray(currentLevelConfig.frictionZones)
+  ) {
+    return null;
+  }
+
+  for (let i = 0; i < currentLevelConfig.frictionZones.length; i++) {
+    const zone = currentLevelConfig.frictionZones[i];
+    if (progress >= zone.startProgress && progress <= zone.endProgress) {
+      return zone;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns the effective friction profile for the cargo's current progress,
+ * applying any active zone override while preserving manual F-key selection.
+ *
+ * @param {number} progress - Normalized route progress in [0, 1].
+ * @returns {Object} Effective friction profile.
+ */
+function getEffectiveFrictionSettings(progress) {
+  const activeZone = getActiveFrictionZone(progress);
+  if (activeZone && FRICTION_PROFILES[activeZone.mode]) {
+    return FRICTION_PROFILES[activeZone.mode];
+  }
+  return getFrictionSettings();
+}
+
+/**
  * Switches between HIGH FRICTION and ZERO FRICTION without resetting
  * cargo position or momentum.
  *
