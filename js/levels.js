@@ -108,9 +108,85 @@ const LEVEL_2_CONFIG = {
   ],
 };
 
+const LEVEL_3_CONFIG = {
+  id: 3,
+  name: "Chart 03: Narrow Passages",
+  difficulty: "Advanced",
+  // Narrower switchback route with smooth turns and alternating friction zones
+  routeControlPoints: [
+    { x: 96, y: 542 },  // START: Southwest Channel
+    { x: 245, y: 538 }, // South Strait
+    { x: 325, y: 472 }, // Turn north past Basalt Outcrop
+    { x: 274, y: 356 }, // Narrow Passage 1
+    { x: 256, y: 244 }, // West Channel
+    { x: 338, y: 168 }, // Northern Strait
+    { x: 468, y: 164 }, // Northern Basin
+    { x: 554, y: 224 }, // Turn past Beacon Cay
+    { x: 480, y: 306 }, // Narrow Passage 2
+    { x: 460, y: 412 }, // Southbound sweep
+    { x: 538, y: 484 }, // Turn around Saffron Shoal
+    { x: 640, y: 352 }, // East Channel approach
+    { x: 724, y: 326 }, // FINISH: East Harbor
+  ],
+  trackHalfWidth: 18, // Narrow 36px channel
+  splitLane: null,
+  startingFrictionMode: "HIGH_FRICTION",
+  frictionZones: [
+    {
+      startProgress: 0.18,
+      endProgress: 0.36,
+      mode: "ZERO_FRICTION",
+      label: "ICE CURRENT (ZERO FRICTION)",
+    },
+    {
+      startProgress: 0.42,
+      endProgress: 0.6,
+      mode: "HIGH_FRICTION",
+      label: "SHOAL DRAG (HIGH FRICTION)",
+    },
+    {
+      startProgress: 0.66,
+      endProgress: 0.84,
+      mode: "ZERO_FRICTION",
+      label: "TIDAL SURGE (ZERO FRICTION)",
+    },
+  ],
+  stormsEnabled: true,
+  balanceThresholds: {
+    cautionThreshold: 14,
+    unstableThreshold: 24,
+    maxInclination: 36,
+  },
+  starThresholds: {
+    threeStarMaxTime: 42,
+    threeStarMinStability: 82,
+    threeStarMaxMistakes: 0,
+    twoStarMaxTime: 65,
+    twoStarMinStability: 65,
+    twoStarMaxMistakes: 2,
+  },
+  targets: [
+    {
+      id: "t1",
+      progress: 0.32,
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T1",
+    },
+    {
+      id: "t2",
+      progress: 0.72,
+      laneOffset: 0,
+      captureRadius: 19,
+      label: "T2",
+    },
+  ],
+};
+
 const LEVELS_BY_ID = {
   1: LEVEL_1_CONFIG,
   2: LEVEL_2_CONFIG,
+  3: LEVEL_3_CONFIG,
 };
 
 // Active level configuration and runtime objective state (defaults to Level 1)
@@ -135,9 +211,9 @@ function getActiveLevelConfig() {
 }
 
 /**
- * Selects the active level (1 or 2) without starting a run yet.
+ * Selects the active level (1, 2, or 3) without starting a run yet.
  *
- * @param {number} levelId - 1 or 2.
+ * @param {number} levelId - 1, 2, or 3.
  * @returns {Object} Selected level configuration.
  */
 function selectLevel(levelId) {
