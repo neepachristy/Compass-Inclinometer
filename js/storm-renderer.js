@@ -1,12 +1,13 @@
 /**
- * Azimuth Needle Inclinometer - Phase 11 (3/3): Storm Visual Rendering
- * Renders dark storm clouds, rain/wind streaks, warning/active perimeters,
- * patrol direction indicators, atmospheric screen tint, and weather HUD.
+ * Azimuth Needle Inclinometer - Phase 11 & 16: Storm Visual Rendering
+ * Renders dark storm clouds, rain/wind streaks, gust intensity feedback,
+ * wind-shift warning rings, wind direction vectors, atmospheric screen tint,
+ * and the Storm Forecast HUD.
  */
 
 /**
- * Draws dark storm clouds, rain streaks, wind vectors, and warning/active
- * perimeters for each storm hazard on the Route Screen.
+ * Draws dark storm clouds, rain streaks, wind vectors, gust highlights,
+ * and wind-shift warning rings for each storm hazard on the Route Screen.
  *
  * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
  * @param {number} time - Elapsed animation time in seconds.
@@ -23,8 +24,10 @@ function drawStorms(ctx, time) {
     const intensity = storm.intensity;
     const isWarning = storm.state === STORM_STATE_WARNING;
     const isActive = storm.state === STORM_STATE_ACTIVE;
+    const isGusting = Boolean(storm.gustActive);
+    const isShifting = Boolean(storm.windShiftWarning);
 
-    // 1. Storm boundary ring (dashed amber for warning, glowing cyan-slate for active)
+    // 1. Storm boundary ring (amber for warning, cyan/white-cyan for active/gust)
     ctx.save();
     if (isWarning) {
       const warnPulse = 0.45 + 0.35 * Math.sin(time * 4.5 + i);
@@ -32,9 +35,11 @@ function drawStorms(ctx, time) {
       ctx.lineWidth = 1.4;
       ctx.setLineDash([6, 6]);
     } else if (isActive) {
-      const actPulse = 0.55 + 0.3 * Math.sin(time * 6 + i);
-      ctx.strokeStyle = `rgba(56, 189, 248, ${actPulse.toFixed(3)})`;
-      ctx.lineWidth = 1.6;
+      const actPulse = 0.55 + 0.35 * Math.sin(time * (isGusting ? 10 : 6) + i);
+      ctx.strokeStyle = isGusting
+        ? `rgba(165, 243, 252, ${actPulse.toFixed(3)})`
+        : `rgba(56, 189, 248, ${actPulse.toFixed(3)})`;
+      ctx.lineWidth = isGusting ? 2.1 : 1.6;
       ctx.setLineDash([10, 4]);
     } else {
       ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
@@ -47,6 +52,18 @@ function drawStorms(ctx, time) {
     ctx.setLineDash([]);
     ctx.restore();
 
+    // 1b. Inner pulsing amber ring before a wind-direction shift
+    if (isActive && isShifting) {
+      const shiftPulse = 0.45 + 0.45 * Math.sin(time * 9 + i);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${shiftPulse.toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(storm.x, storm.y, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // 2. Dark layered storm cloud shading
     const cloudGrad = ctx.createRadialGradient(
       storm.x,
@@ -56,8 +73,9 @@ function drawStorms(ctx, time) {
       storm.y,
       r
     );
-    const coreAlpha = (0.12 + intensity * 0.44).toFixed(3);
-    const midAlpha = (0.08 + intensity * 0.28).toFixed(3);
+    const gustAlphaBoost = isGusting ? 0.1 : 0;
+    const coreAlpha = Math.min(0.75, 0.12 + intensity * 0.44 + gustAlphaBoost).toFixed(3);
+    const midAlpha = Math.min(0.55, 0.08 + intensity * 0.28 + gustAlphaBoost * 0.6).toFixed(3);
     cloudGrad.addColorStop(0, `rgba(10, 18, 34, ${coreAlpha})`);
     cloudGrad.addColorStop(0.65, `rgba(15, 28, 48, ${midAlpha})`);
     cloudGrad.addColorStop(1, "rgba(10, 18, 34, 0)");
@@ -69,7 +87,9 @@ function drawStorms(ctx, time) {
     // 3. Soft rotating cloud puffs
     const puffCount = 5;
     for (let p = 0; p < puffCount; p++) {
-      const ang = time * 0.35 * (i % 2 === 0 ? 1 : -1) + (p * Math.PI * 2) / puffCount;
+      const ang =
+        time * (isGusting ? 0.65 : 0.35) * (i % 2 === 0 ? 1 : -1) +
+        (p * Math.PI * 2) / puffCount;
       const px = storm.x + Math.cos(ang) * (r * 0.34);
       const py = storm.y + Math.sin(ang) * (r * 0.34);
       ctx.fillStyle = `rgba(15, 23, 42, ${(0.1 + intensity * 0.22).toFixed(3)})`;
@@ -78,17 +98,19 @@ function drawStorms(ctx, time) {
       ctx.fill();
     }
 
-    // 4. Lightweight animated rain & wind streaks when active or brewing
+    // 4. Lightweight animated rain & wind streaks (stronger during gusts)
     if (isActive || isWarning) {
-      const streakCount = isActive ? 10 : 4;
-      const windSkew = storm.windDirection * 6;
-      ctx.strokeStyle = isActive
+      const streakCount = isActive ? (isGusting ? 16 : 10) : 4;
+      const windSkew = (storm.effectiveWindDirection || storm.windDirection) * (isGusting ? 9 : 6);
+      ctx.strokeStyle = isGusting
+        ? "rgba(207, 250, 254, 0.56)"
+        : isActive
         ? "rgba(165, 243, 252, 0.38)"
         : "rgba(251, 191, 36, 0.22)";
-      ctx.lineWidth = 1;
+      ctx.lineWidth = isGusting ? 1.25 : 1;
 
       for (let s = 0; s < streakCount; s++) {
-        const phase = (time * 1.9 + s * 0.37 + i) % 1;
+        const phase = (time * (isGusting ? 2.6 : 1.9) + s * 0.37 + i) % 1;
         const angle = (s * 2.399) % (Math.PI * 2);
         const dist = (0.2 + (s % 4) * 0.18) * r;
         const sx = storm.x + Math.cos(angle) * dist + (phase - 0.5) * windSkew;
@@ -101,7 +123,34 @@ function drawStorms(ctx, time) {
       }
     }
 
-    // 5. Storm movement direction chevron on perimeter
+    // 5. Wind-direction indicator inside active storm core
+    if (isActive) {
+      const effDir = Number.isFinite(storm.effectiveWindDirection)
+        ? storm.effectiveWindDirection
+        : storm.windDirection;
+      const windSign = effDir >= 0 ? 1 : -1;
+      const windArrowAngle = Math.atan2(storm.ty, storm.tx) + (windSign * Math.PI) / 2;
+
+      ctx.save();
+      ctx.translate(storm.x, storm.y);
+      ctx.rotate(windArrowAngle);
+      ctx.strokeStyle = isShifting
+        ? "#fbbf24"
+        : isGusting
+        ? "#ffffff"
+        : "rgba(103, 232, 249, 0.85)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(8, 0);
+      ctx.moveTo(3, -4);
+      ctx.lineTo(8, 0);
+      ctx.lineTo(3, 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. Storm movement direction chevron on perimeter
     const moveDir = storm.moveSpeed >= 0 ? 1 : -1;
     const moveAngle = Math.atan2(storm.ty * moveDir, storm.tx * moveDir);
     const arrowX = storm.x + Math.cos(moveAngle) * (r + 5);
@@ -136,7 +185,7 @@ function drawStormScreenEffect(ctx, viewWidth, viewHeight) {
 }
 
 /**
- * Draws the compact Storm Status HUD pill on the Route Screen.
+ * Draws the compact Storm Forecast HUD pill on the Route Screen.
  *
  * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
  * @param {number} viewWidth - Virtual viewport width.
@@ -146,7 +195,11 @@ function drawStormHUD(ctx, viewWidth, time) {
   ctx.save();
 
   const centerX = viewWidth * 0.5;
-  const pillW = 224;
+  const stormsDisabledForLevel =
+    typeof currentLevelConfig !== "undefined" &&
+    currentLevelConfig.stormsEnabled === false;
+
+  const pillW = stormsDisabledForLevel ? 224 : 292;
   const pillH = 20;
   const pillX = centerX - pillW * 0.5;
   const pillY = 48;
@@ -156,36 +209,47 @@ function drawStormHUD(ctx, viewWidth, time) {
   let strokeRgb = "56, 189, 248";
   let pulse = 0.5;
 
-  const stormsDisabledForLevel =
-    typeof currentLevelConfig !== "undefined" &&
-    currentLevelConfig.stormsEnabled === false;
-
   if (stormsDisabledForLevel) {
     text = `LVL ${currentLevelConfig.id}: CLEAR SEAS`;
     textColor = "rgba(186, 230, 253, 0.88)";
     strokeRgb = "52, 211, 153";
     pulse = 0.5;
-  } else if (stormSystemState.cargoInStorm) {
-    const dirLabel = stormSystemState.windDirection > 0 ? "STBD \u25B6" : "\u25C0 PORT";
-    text = `IN STORM \u2022 WIND ${dirLabel}`;
-    textColor = "#fca5a5";
-    strokeRgb = "239, 68, 68";
-    pulse = 0.65 + 0.35 * Math.sin(time * 8);
-  } else if (stormSystemState.cargoNearStorm) {
-    text = "STORM AHEAD \u2022 BRACE RIG";
-    textColor = "#fde68a";
-    strokeRgb = "245, 158, 11";
-    pulse = 0.65 + 0.25 * Math.sin(time * 4.5);
-  } else if (stormSystemState.overallStatus === "ACTIVE") {
-    text = "SQUALLS ACTIVE ON ROUTE";
-    textColor = "#67e8f9";
-    strokeRgb = "34, 211, 238";
-    pulse = 0.6;
-  } else if (stormSystemState.overallStatus === "WARNING") {
-    text = "WEATHER: SQUALLS BREWING";
-    textColor = "#fde68a";
-    strokeRgb = "245, 158, 11";
-    pulse = 0.55;
+  } else {
+    const dirLabel = stormSystemState.windDirection >= 0 ? "STBD \u25B6" : "\u25C0 PORT";
+    const intensityPct = Math.round((stormSystemState.windIntensityRatio || 0) * 100);
+    const phaseSec = Math.ceil(stormSystemState.stateTimeRemaining || 0);
+    const phaseTag =
+      stormSystemState.overallStatus === "ACTIVE"
+        ? `ACTIVE ${phaseSec}s`
+        : stormSystemState.overallStatus === "WARNING"
+        ? `WARN ${phaseSec}s`
+        : `CLEAR ${phaseSec}s`;
+
+    let forecastTag = "";
+    if (stormSystemState.windShiftWarning) {
+      const nextDir = stormSystemState.nextWindDirection >= 0 ? "STBD" : "PORT";
+      const shiftSec = Math.max(1, Math.ceil(stormSystemState.windShiftCountdown || 1));
+      forecastTag = ` \u2022 SHIFT ${nextDir} ${shiftSec}s`;
+    } else if (stormSystemState.gustActive) {
+      forecastTag = " \u2022 GUST!";
+    }
+
+    if (stormSystemState.cargoInStorm) {
+      text = `IN STORM (${phaseTag}) \u2022 ${dirLabel} ${intensityPct}%${forecastTag}`;
+      textColor = stormSystemState.gustActive ? "#fecaca" : "#fca5a5";
+      strokeRgb = "239, 68, 68";
+      pulse = 0.65 + 0.35 * Math.sin(time * (stormSystemState.gustActive ? 10 : 8));
+    } else if (stormSystemState.cargoNearStorm || stormSystemState.windShiftWarning) {
+      text = `${phaseTag} \u2022 ${dirLabel} ${intensityPct}%${forecastTag}`;
+      textColor = "#fde68a";
+      strokeRgb = "245, 158, 11";
+      pulse = 0.65 + 0.25 * Math.sin(time * 4.5);
+    } else {
+      text = `${phaseTag} \u2022 ${dirLabel} ${intensityPct}%`;
+      textColor = "#67e8f9";
+      strokeRgb = "34, 211, 238";
+      pulse = 0.6;
+    }
   }
 
   ctx.fillStyle = "rgba(5, 17, 36, 0.88)";
