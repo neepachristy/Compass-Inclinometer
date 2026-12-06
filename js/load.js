@@ -552,41 +552,152 @@ function drawLoadStatusHUD(ctx, viewWidth, viewHeight, state) {
 }
 
 /**
- * Draws a single compact movement instruction row with "PRESS", a keyboard-style
- * keycap icon, and the action label.
+ * Builds level-accurate keyboard instruction rows based on actual active
+ * level capabilities and temporary restrictions (zone overrides / branch lock).
+ *
+ * @param {Object} state - Current loadState object.
+ * @returns {Array<{key: string, label: string, active: boolean, flash: boolean, color: string, disabled: boolean}>}
  */
-function drawKeyInstructionRow(ctx, x, y, keyChar, actionText, isActive, activeColor) {
-  ctx.font = '700 8.5px "Segoe UI", system-ui, sans-serif';
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
+function getDynamicControlGuideRows(state) {
+  const rows = [
+    {
+      key: "W",
+      label: "FORWARD",
+      active: state.activeInput > 0,
+      flash: false,
+      color: "#67e8f9",
+      disabled: false,
+    },
+    {
+      key: "S",
+      label: "BACKWARD",
+      active: state.activeInput < 0,
+      flash: false,
+      color: "#fbbf24",
+      disabled: false,
+    },
+  ];
 
-  // "PRESS" label
-  ctx.fillStyle = "rgba(186, 230, 253, 0.78)";
-  ctx.fillText("PRESS", x, y);
+  const cfg =
+    typeof currentLevelConfig !== "undefined" ? currentLevelConfig : null;
+  const flashOn = state.laneBranchFlashTimer > 0;
 
-  // Keyboard-style keycap icon
-  const keyX = x + 35;
-  const keySize = 15;
-  ctx.fillStyle = isActive ? "rgba(34, 211, 238, 0.2)" : "rgba(15, 23, 42, 0.95)";
-  ctx.strokeStyle = isActive ? activeColor : "rgba(245, 208, 97, 0.7)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(keyX, y - keySize * 0.5, keySize, keySize, 3);
-  ctx.fill();
-  ctx.stroke();
+  if (cfg && cfg.splitLane) {
+    rows.push(
+      {
+        key: "Q",
+        label: "PORT LANE",
+        active: state.laneChoice < 0,
+        flash: flashOn && state.laneChoice < 0,
+        color: "#22d3ee",
+        disabled: false,
+      },
+      {
+        key: "E",
+        label: "STBD LANE",
+        active: state.laneChoice > 0,
+        flash: flashOn && state.laneChoice > 0,
+        color: "#fbbf24",
+        disabled: false,
+      }
+    );
+  } else if (cfg && cfg.branchRoute) {
+    const locked = Boolean(state.branchLocked);
+    rows.push({
+      key: "Q",
+      label: locked ? "PORT (LOCKED)" : "PORT BRANCH",
+      active: state.branchChoice === "port",
+      flash: flashOn && state.branchChoice === "port",
+      color: "#22d3ee",
+      disabled: locked,
+    });
+    if (Array.isArray(cfg.branchRoute.centerControlPoints)) {
+      rows.push({
+        key: "C",
+        label: locked ? "EYE (LOCKED)" : "CENTER / EYE",
+        active: state.branchChoice === "center",
+        flash: flashOn && state.branchChoice === "center",
+        color: "#c4b5fd",
+        disabled: locked,
+      });
+    }
+    rows.push({
+      key: "E",
+      label: locked ? "STBD (LOCKED)" : "STBD BRANCH",
+      active: state.branchChoice === "starboard",
+      flash: flashOn && state.branchChoice === "starboard",
+      color: "#fbbf24",
+      disabled: locked,
+    });
+  }
 
-  ctx.fillStyle = isActive ? activeColor : "#fef3c7";
-  ctx.textAlign = "center";
-  ctx.fillText(keyChar, keyX + keySize * 0.5, y + 0.5);
+  if (typeof toggleFrictionMode === "function") {
+    const activeZone =
+      typeof getActiveFrictionZone === "function"
+        ? getActiveFrictionZone(state.progress)
+        : null;
+    const fFlash =
+      typeof frictionState !== "undefined" && frictionState.switchFlashTimer > 0;
+    rows.push({
+      key: "F",
+      label: activeZone ? "ZONE OVERRIDE" : "FRICTION MODE",
+      active: !activeZone && fFlash,
+      flash: fFlash,
+      color: activeZone ? "#94a3b8" : "#facc15",
+      disabled: Boolean(activeZone),
+    });
+  }
 
-  // Action label ("– FORWARD" / "– BACKWARD")
-  ctx.textAlign = "left";
-  ctx.fillStyle = isActive ? activeColor : "rgba(226, 232, 240, 0.88)";
-  ctx.fillText(actionText, keyX + keySize + 6, y);
+  return rows;
 }
 
 /**
- * Draws compact movement instructions at the bottom-right of the Route Screen.
+ * Draws a single compact keyboard instruction row with a keycap icon and action label.
+ */
+function drawKeyInstructionRow(ctx, x, y, row) {
+  ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+
+  const keySize = 14;
+  const highlight = row.active || row.flash;
+  ctx.fillStyle = row.disabled
+    ? "rgba(15, 23, 42, 0.55)"
+    : row.flash
+    ? "rgba(250, 204, 21, 0.24)"
+    : highlight
+    ? "rgba(34, 211, 238, 0.2)"
+    : "rgba(15, 23, 42, 0.95)";
+  ctx.strokeStyle = row.disabled
+    ? "rgba(100, 116, 139, 0.45)"
+    : highlight
+    ? row.color
+    : "rgba(245, 208, 97, 0.65)";
+  ctx.lineWidth = row.flash ? 1.4 : 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y - keySize * 0.5, keySize, keySize, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = row.disabled
+    ? "rgba(148, 163, 184, 0.58)"
+    : highlight
+    ? row.color
+    : "#fef3c7";
+  ctx.textAlign = "center";
+  ctx.fillText(row.key, x + keySize * 0.5, y + 0.5);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = row.disabled
+    ? "rgba(148, 163, 184, 0.62)"
+    : highlight
+    ? row.color
+    : "rgba(226, 232, 240, 0.88)";
+  ctx.fillText(`\u2014 ${row.label}`, x + keySize + 6, y + 0.5);
+}
+
+/**
+ * Draws compact, level-aware keyboard instructions at the bottom-right of the Route Screen.
  *
  * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
  * @param {number} viewWidth - Virtual viewport width.
@@ -594,10 +705,17 @@ function drawKeyInstructionRow(ctx, x, y, keyChar, actionText, isActive, activeC
  * @param {Object} state - Current loadState object.
  */
 function drawMovementInstructions(ctx, viewWidth, viewHeight, state) {
-  const cardW = 166;
-  const cardH = 48;
-  const cardX = viewWidth - cardW - 22;
-  const cardY = viewHeight - cardH - 44;
+  if (typeof scoringState !== "undefined" && scoringState.runFinished) {
+    return;
+  }
+
+  const rows = getDynamicControlGuideRows(state);
+  const compact = viewWidth < 760 || viewHeight < 500;
+  const rowH = compact ? 16 : 18;
+  const cardW = compact ? 154 : 176;
+  const cardH = 10 + rows.length * rowH;
+  const cardX = viewWidth - cardW - (compact ? 14 : 20);
+  const cardY = viewWidth < 770 ? viewHeight - cardH - 64 : viewHeight - cardH - 44;
 
   ctx.save();
   ctx.fillStyle = "rgba(5, 17, 36, 0.88)";
@@ -608,24 +726,9 @@ function drawMovementInstructions(ctx, viewWidth, viewHeight, state) {
   ctx.fill();
   ctx.stroke();
 
-  drawKeyInstructionRow(
-    ctx,
-    cardX + 10,
-    cardY + 14,
-    "W",
-    "\u2013 FORWARD",
-    state.activeInput > 0,
-    "#67e8f9"
-  );
-  drawKeyInstructionRow(
-    ctx,
-    cardX + 10,
-    cardY + 34,
-    "S",
-    "\u2013 BACKWARD",
-    state.activeInput < 0,
-    "#fbbf24"
-  );
+  for (let i = 0; i < rows.length; i++) {
+    drawKeyInstructionRow(ctx, cardX + 10, cardY + 12 + i * rowH, rows[i]);
+  }
 
   ctx.restore();
 }

@@ -179,3 +179,152 @@ body {
   background: linear-gradient(180deg, rgba(14, 42, 78, 0.95) 0%, rgba(5, 17, 36, 0.96) 100%);
   box-shadow: 0 0 14px rgba(250, 204, 21, 0.32);
 }
+
+.level-pill.is-completed:not(.is-active) {
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+.level-pill.is-locked {
+  border-color: rgba(100, 116, 139, 0.35);
+  background: rgba(5, 13, 28, 0.72);
+  color: rgba(148, 163, 184, 0.58);
+  cursor: not-allowed;
+}
+
+.level-pill.is-locked:hover {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: rgba(253, 230, 138, 0.85);
+  transform: none;
+}
+
+.level-lock-notice {
+  position: absolute;
+  bottom: clamp(62px, 8.5vh, 84px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.72);
+  background: rgba(12, 18, 34, 0.94);
+  color: #fde68a;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(10px, 1vw, 11.5px);
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.level-lock-notice.is-hidden {
+  opacity: 0;
+}
+
+/* Compact Nautical Audio Controls */
+.audio-toggle-btn {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  z-index: 12;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 208, 97, 0.6);
+  background: rgba(5, 17, 36, 0.9);
+  color: #fef3c7;
+  font-size: 15px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(2, 6, 18, 0.7);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.audio-toggle-btn:hover {
+  border-color: #67e8f9;
+  transform: scale(1.06);
+}
+
+.audio-toggle-btn.is-muted {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fca5a5;
+}
+
+.audio-panel {
+  position: absolute;
+  bottom: 54px;
+  left: 16px;
+  z-index: 12;
+  width: min(210px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: rgba(5, 17, 36, 0.94);
+  box-shadow: 0 10px 26px rgba(2, 6, 18, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.audio-panel.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+
+.audio-panel__title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #facc15;
+  text-align: center;
+}
+
+.audio-panel__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(186, 230, 253, 0.9);
+}
+
+.audio-mini-btn,
+.audio-mute-btn {
+  cursor: pointer;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.92);
+  color: #cbd5e1;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+}
+
+.audio-mini-btn.is-on {
+  border-color: rgba(52, 211, 153, 0.75);
+  color: #6ee7b7;
+}
+
+.audio-mute-btn {
+  width: 100%;
+  padding: 5px 10px;
+  border-color: rgba(245, 208, 97, 0.5);
+  color: #fef3c7;
+}
+
+.audio-mute-btn.is-muted {
+  border-color: rgba(248, 113, 113, 0.75);
+  color: #fca5a5;
+}
+
+.audio-slider {
+  width: 96px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}

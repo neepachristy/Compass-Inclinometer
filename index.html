@@ -23,6 +23,8 @@
   <script src="js/passage-events.js" defer></script>
   <script src="js/final-victory.js" defer></script>
   <script src="js/levels.js" defer></script>
+  <script src="js/progression.js" defer></script>
+  <script src="js/audio.js" defer></script>
   <script src="js/main.js" defer></script>
 </head>
 <body>
@@ -30,6 +32,8 @@
     <canvas id="game-canvas" width="800" height="600" aria-label="Azimuth Needle Inclinometer Game Canvas">
       Your browser does not support the HTML5 Canvas element.
     </canvas>
+
+    <div id="level-lock-notice" class="level-lock-notice is-hidden" role="status" aria-live="polite"></div>
 
     <div id="level-selector" class="level-selector" role="group" aria-label="Select Level">
       <button id="select-level-1-btn" class="level-pill is-active" type="button">

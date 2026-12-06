@@ -173,6 +173,23 @@ function updateScoring(deltaTime, load, balance, collision, tipping) {
     scoringState.runActive = false;
     scoringState.score += SCORING_CONFIG.routeCompletionBonus;
     scoringState.stars = evaluateStarRating();
+
+    const completedCfg =
+      typeof getActiveLevelConfig === "function" ? getActiveLevelConfig() : null;
+    if (
+      typeof markLevelCompleted === "function" &&
+      completedCfg &&
+      Number.isInteger(completedCfg.id)
+    ) {
+      markLevelCompleted(completedCfg.id);
+    }
+
+    if (typeof playAudioSfx === "function") {
+      playAudioSfx(
+        completedCfg && completedCfg.id === 5 ? "finalVictory" : "victory"
+      );
+    }
+
     triggerScoringFeedback(
       `ROUTE COMPLETE +${SCORING_CONFIG.routeCompletionBonus}`,
       "#34d399"

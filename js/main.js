@@ -24,6 +24,8 @@ let ctx = null;
 let enterRouteBtn = null;
 let backToMapBtn = null;
 let levelSelectorEl = null;
+let levelLockNoticeEl = null;
+let levelLockNoticeTimeout = null;
 let selectLevel1Btn = null;
 let selectLevel2Btn = null;
 let selectLevel3Btn = null;
@@ -328,33 +330,98 @@ function syncScreenButtons() {
   if (levelSelectorEl) {
     const showSelector = currentScreen === SCREEN_TITLE && transitionPhase === "idle";
     levelSelectorEl.classList.toggle("is-hidden", !showSelector);
+    if (showSelector) {
+      syncLevelSelectorUI();
+    } else if (typeof hideLockedLevelNotice === "function") {
+      hideLockedLevelNotice();
+    }
+  }
+}
+
+const LEVEL_SELECTOR_LABELS = {
+  1: "LVL 1 \u2022 CALM HARBOR",
+  2: "LVL 2 \u2022 DIVIDED CURRENTS",
+  3: "LVL 3 \u2022 NARROW PASSAGES",
+  4: "LVL 4 \u2022 FORKED TIDES",
+  5: "LVL 5 \u2022 TEMPEST CROWN",
+};
+
+function hideLockedLevelNotice() {
+  if (levelLockNoticeTimeout !== null) {
+    window.clearTimeout(levelLockNoticeTimeout);
+    levelLockNoticeTimeout = null;
+  }
+  if (levelLockNoticeEl) {
+    levelLockNoticeEl.classList.add("is-hidden");
+  }
+}
+
+function showLockedLevelNotice(levelId) {
+  if (!levelLockNoticeEl) {
+    return;
+  }
+  const prevId = Math.max(1, levelId - 1);
+  levelLockNoticeEl.textContent = `Complete Chart 0${prevId} to unlock Chart 0${levelId}.`;
+  levelLockNoticeEl.classList.remove("is-hidden");
+  if (levelLockNoticeTimeout !== null) {
+    window.clearTimeout(levelLockNoticeTimeout);
+  }
+  levelLockNoticeTimeout = window.setTimeout(() => {
+    hideLockedLevelNotice();
+  }, 2600);
+}
+
+/**
+ * Updates lock, completion, and active styling for all five level selector pills.
+ */
+function syncLevelSelectorUI() {
+  const buttons = [
+    { id: 1, el: selectLevel1Btn },
+    { id: 2, el: selectLevel2Btn },
+    { id: 3, el: selectLevel3Btn },
+    { id: 4, el: selectLevel4Btn },
+    { id: 5, el: selectLevel5Btn },
+  ];
+  const activeId =
+    typeof selectedLevelId === "number" ? selectedLevelId : 1;
+
+  for (let i = 0; i < buttons.length; i++) {
+    const { id, el } = buttons[i];
+    if (!el) continue;
+    const unlocked =
+      typeof isLevelUnlocked === "function" ? isLevelUnlocked(id) : id === 1;
+    const completed =
+      typeof isLevelCompleted === "function" ? isLevelCompleted(id) : false;
+    const baseLabel = LEVEL_SELECTOR_LABELS[id] || `LVL ${id}`;
+
+    el.textContent = !unlocked
+      ? `\uD83D\uDD12 ${baseLabel}`
+      : completed
+      ? `\u2713 ${baseLabel}`
+      : baseLabel;
+    el.classList.toggle("is-active", unlocked && activeId === id);
+    el.classList.toggle("is-locked", !unlocked);
+    el.classList.toggle("is-completed", completed);
+    el.setAttribute("aria-disabled", unlocked ? "false" : "true");
   }
 }
 
 /**
- * Updates active level selector pill styling and selects the level config.
+ * Updates active level selector pill styling and selects the level config
+ * if the requested level is unlocked.
  *
- * @param {number} levelId - 1 or 2.
+ * @param {number} levelId - 1..5.
  */
 function handleLevelSelect(levelId) {
+  if (typeof isLevelUnlocked === "function" && !isLevelUnlocked(levelId)) {
+    showLockedLevelNotice(levelId);
+    return;
+  }
+  hideLockedLevelNotice();
   if (typeof selectLevel === "function") {
     selectLevel(levelId);
   }
-  if (selectLevel1Btn) {
-    selectLevel1Btn.classList.toggle("is-active", levelId === 1);
-  }
-  if (selectLevel2Btn) {
-    selectLevel2Btn.classList.toggle("is-active", levelId === 2);
-  }
-  if (selectLevel3Btn) {
-    selectLevel3Btn.classList.toggle("is-active", levelId === 3);
-  }
-  if (selectLevel4Btn) {
-    selectLevel4Btn.classList.toggle("is-active", levelId === 4);
-  }
-  if (selectLevel5Btn) {
-    selectLevel5Btn.classList.toggle("is-active", levelId === 5);
-  }
+  syncLevelSelectorUI();
 }
 
 /**
@@ -2630,6 +2697,7 @@ function initializeGameCanvas() {
   enterRouteBtn = document.getElementById("enter-route-btn");
   backToMapBtn = document.getElementById("back-to-map-btn");
   levelSelectorEl = document.getElementById("level-selector");
+  levelLockNoticeEl = document.getElementById("level-lock-notice");
   selectLevel1Btn = document.getElementById("select-level-1-btn");
   selectLevel2Btn = document.getElementById("select-level-2-btn");
   selectLevel3Btn = document.getElementById("select-level-3-btn");
@@ -2673,7 +2741,14 @@ function initializeGameCanvas() {
   if (selectLevel5Btn) {
     selectLevel5Btn.addEventListener("click", () => handleLevelSelect(5));
   }
+  if (typeof initProgression === "function") {
+    initProgression();
+  }
+  if (typeof initAudioSystem === "function") {
+    initAudioSystem();
+  }
   handleLevelSelect(1);
+  syncLevelSelectorUI();
   syncScreenButtons();
 
   if (typeof initInclinometer === "function") {
