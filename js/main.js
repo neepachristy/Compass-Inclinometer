@@ -26,6 +26,7 @@ let backToMapBtn = null;
 let levelSelectorEl = null;
 let selectLevel1Btn = null;
 let selectLevel2Btn = null;
+let selectLevel3Btn = null;
 
 // Active screen and smooth transition state
 let currentScreen = SCREEN_TITLE;
@@ -285,6 +286,9 @@ function handleLevelSelect(levelId) {
   }
   if (selectLevel2Btn) {
     selectLevel2Btn.classList.toggle("is-active", levelId === 2);
+  }
+  if (selectLevel3Btn) {
+    selectLevel3Btn.classList.toggle("is-active", levelId === 3);
   }
 }
 
@@ -1890,7 +1894,11 @@ function drawRouteScreen() {
     drawLoadStatusHUD(ctx, viewWidth, viewHeight, loadState);
   }
   if (typeof drawFrictionHUD === "function") {
-    drawFrictionHUD(ctx, viewWidth);
+    const progress =
+      typeof loadState !== "undefined" && Number.isFinite(loadState.progress)
+        ? loadState.progress
+        : 0;
+    drawFrictionHUD(ctx, viewWidth, progress);
   }
   if (typeof drawStormHUD === "function") {
     drawStormHUD(ctx, viewWidth, elapsedTime);
@@ -1981,6 +1989,7 @@ function initializeGameCanvas() {
   levelSelectorEl = document.getElementById("level-selector");
   selectLevel1Btn = document.getElementById("select-level-1-btn");
   selectLevel2Btn = document.getElementById("select-level-2-btn");
+  selectLevel3Btn = document.getElementById("select-level-3-btn");
 
   if (!container) {
     console.error("Initialization failed: #game-container element not found.");
@@ -2009,6 +2018,9 @@ function initializeGameCanvas() {
   }
   if (selectLevel2Btn) {
     selectLevel2Btn.addEventListener("click", () => handleLevelSelect(2));
+  }
+  if (selectLevel3Btn) {
+    selectLevel3Btn.addEventListener("click", () => handleLevelSelect(3));
   }
   handleLevelSelect(1);
   syncScreenButtons();

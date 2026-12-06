@@ -133,13 +133,18 @@ function updateFriction(deltaTime) {
 }
 
 /**
- * Draws the active friction mode pill and [F] key hint on the Route Screen HUD.
+ * Draws the active friction mode pill and [F] key hint (or active zone override)
+ * on the Route Screen HUD.
  *
  * @param {CanvasRenderingContext2D} ctx - 2D rendering context.
  * @param {number} viewWidth - Virtual viewport width.
+ * @param {number} [progress=0] - Cargo's current normalized route progress.
  */
-function drawFrictionHUD(ctx, viewWidth) {
-  const settings = getFrictionSettings();
+function drawFrictionHUD(ctx, viewWidth, progress = 0) {
+  const activeZone = getActiveFrictionZone(progress);
+  const settings = activeZone
+    ? getEffectiveFrictionSettings(progress)
+    : getFrictionSettings();
   const flashRatio =
     FRICTION_FLASH_DURATION > 0
       ? frictionState.switchFlashTimer / FRICTION_FLASH_DURATION
@@ -196,11 +201,11 @@ function drawFrictionHUD(ctx, viewWidth) {
   ctx.fillStyle = settings.primaryColor;
   ctx.fillText(settings.label, keyX + 22, keyY + 0.5);
 
-  // Short action hint
+  // Short action / zone-override hint
   ctx.textAlign = "right";
   ctx.font = '600 8px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = "rgba(226, 232, 240, 0.65)";
-  ctx.fillText("SWITCH", pillX + pillW - 11, keyY + 0.5);
+  ctx.fillStyle = activeZone ? settings.primaryColor : "rgba(226, 232, 240, 0.65)";
+  ctx.fillText(activeZone ? "ZONE" : "SWITCH", pillX + pillW - 11, keyY + 0.5);
 
   ctx.restore();
 }
