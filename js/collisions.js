@@ -185,14 +185,23 @@ function checkRouteBoundaryCollision(route, load, lateralOffset = 0) {
   const br = route.branchRoute;
   if (
     br &&
-    load.branchChoice === "starboard" &&
-    isValidRouteGeometry(route.starboardBranch) &&
     safeProgress > br.startProgress &&
     safeProgress < br.endProgress
   ) {
-    activeRoute = route.starboardBranch;
     const span = Math.max(0.0001, br.endProgress - br.startProgress);
-    activeProgress = Math.max(0, Math.min(1, (safeProgress - br.startProgress) / span));
+    if (
+      load.branchChoice === "center" &&
+      isValidRouteGeometry(route.centerBranch)
+    ) {
+      activeRoute = route.centerBranch;
+      activeProgress = Math.max(0, Math.min(1, (safeProgress - br.startProgress) / span));
+    } else if (
+      load.branchChoice === "starboard" &&
+      isValidRouteGeometry(route.starboardBranch)
+    ) {
+      activeRoute = route.starboardBranch;
+      activeProgress = Math.max(0, Math.min(1, (safeProgress - br.startProgress) / span));
+    }
   }
 
   const totalPts = activeRoute.centerline.length;

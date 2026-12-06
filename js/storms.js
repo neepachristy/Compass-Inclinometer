@@ -100,6 +100,9 @@ const LEVEL_4_SURGE_DEFINITIONS = [
 const stormSystemState = {
   storms: [],
   surges: [],
+  tempestEye: null,
+  inTempestEye: false,
+  inTempestWall: false,
   overallStatus: "CALM", // "CALM" | "WARNING" | "ACTIVE" | "CLEARING"
   cargoInStorm: false,
   cargoNearStorm: false,
@@ -126,6 +129,9 @@ const stormSystemState = {
 function initStorms(route) {
   stormSystemState.storms = [];
   stormSystemState.surges = [];
+  stormSystemState.tempestEye = null;
+  stormSystemState.inTempestEye = false;
+  stormSystemState.inTempestWall = false;
   stormSystemState.overallStatus = "CALM";
   stormSystemState.cargoInStorm = false;
   stormSystemState.cargoNearStorm = false;
@@ -149,7 +155,11 @@ function initStorms(route) {
 
   const isLevel4 =
     typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 4;
-  const activeDefs = isLevel4
+  const isLevel5 =
+    typeof currentLevelConfig !== "undefined" && currentLevelConfig.id === 5;
+  const activeDefs = isLevel5
+    ? [LEVEL_4_EXTRA_STORM]
+    : isLevel4
     ? [...STORM_DEFINITIONS, LEVEL_4_EXTRA_STORM]
     : STORM_DEFINITIONS;
 
@@ -218,5 +228,24 @@ function initStorms(route) {
         ty: sample.ty,
       });
     }
+  }
+  if (isLevel5) {
+    stormSystemState.tempestEye = {
+      name: "The Tempest Eye",
+      x: 416,
+      y: 312,
+      outerRadius: 138,
+      eyeRadius: 46,
+      windDirection: 1,
+      targetWindDirection: 1,
+      effectiveWindDirection: 1,
+      maxWindForce: 21,
+      shiftCycleSeconds: 7.0,
+      shiftWarningSeconds: 2.4,
+      shiftTimer: 0,
+      windShiftWarning: false,
+      lightningTimer: 3.5,
+      lightningFlash: 0,
+    };
   }
 }

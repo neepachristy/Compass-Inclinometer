@@ -213,6 +213,69 @@ function drawStorms(ctx, time) {
     }
   }
 
+  // Draw The Tempest Eye (Level 5 centerpiece vortex)
+  const eye = stormSystemState.tempestEye;
+  if (eye) {
+    const victoryFade =
+      typeof finalVictoryState !== "undefined" && finalVictoryState.active
+        ? Math.max(0, 1 - finalVictoryState.calmProgress)
+        : 1;
+    if (victoryFade > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = victoryFade;
+      const spinDir = eye.effectiveWindDirection >= 0 ? 1 : -1;
+      const spin = time * 1.45 * spinDir;
+
+      const vortexGrad = ctx.createRadialGradient(
+        eye.x,
+        eye.y,
+        eye.eyeRadius * 0.45,
+        eye.x,
+        eye.y,
+        eye.outerRadius
+      );
+      vortexGrad.addColorStop(0, "rgba(14, 116, 144, 0.08)");
+      vortexGrad.addColorStop(0.35, "rgba(15, 23, 42, 0.56)");
+      vortexGrad.addColorStop(0.75, "rgba(30, 41, 59, 0.48)");
+      vortexGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+      ctx.fillStyle = vortexGrad;
+      ctx.beginPath();
+      ctx.arc(eye.x, eye.y, eye.outerRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Multiple rotating storm bands
+      for (let b = 0; b < 3; b++) {
+        const bandR = eye.eyeRadius + 16 + b * 28;
+        ctx.strokeStyle = eye.windShiftWarning
+          ? "rgba(251, 191, 36, 0.62)"
+          : "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 2.0;
+        for (let a = 0; a < 4; a++) {
+          const sa = spin * (1 + b * 0.2) + a * (Math.PI * 0.5) + b * 0.4;
+          ctx.beginPath();
+          ctx.arc(eye.x, eye.y, bandR, sa, sa + 0.9);
+          ctx.stroke();
+        }
+      }
+
+      // Safer central eye boundary
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.72)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(eye.x, eye.y, eye.eyeRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '700 7.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "rgba(167, 243, 208, 0.9)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("TEMPEST EYE", eye.x, eye.y - eye.eyeRadius + 10);
+      ctx.restore();
+    }
+  }
+
   ctx.restore();
 }
 
@@ -220,13 +283,25 @@ function drawStorms(ctx, time) {
  * Draws a subtle atmospheric storm darkening overlay across the viewport.
  */
 function drawStormScreenEffect(ctx, viewWidth, viewHeight) {
-  if (stormSystemState.screenTintAlpha <= 0.005) {
-    return;
+  const eye = stormSystemState.tempestEye;
+  const victoryFade =
+    typeof finalVictoryState !== "undefined" && finalVictoryState.active
+      ? Math.max(0, 1 - finalVictoryState.calmProgress)
+      : 1;
+
+  if (stormSystemState.screenTintAlpha > 0.005 && victoryFade > 0.02) {
+    ctx.save();
+    ctx.fillStyle = `rgba(2, 8, 20, ${(stormSystemState.screenTintAlpha * victoryFade).toFixed(3)})`;
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
+    ctx.restore();
   }
-  ctx.save();
-  ctx.fillStyle = `rgba(2, 8, 20, ${stormSystemState.screenTintAlpha.toFixed(3)})`;
-  ctx.fillRect(0, 0, viewWidth, viewHeight);
-  ctx.restore();
+
+  if (eye && eye.lightningFlash > 0.05 && victoryFade > 0.2) {
+    ctx.save();
+    ctx.fillStyle = `rgba(224, 242, 254, ${(eye.lightningFlash * 0.22 * victoryFade).toFixed(3)})`;
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
+    ctx.restore();
+  }
 }
 
 /**
@@ -279,7 +354,12 @@ function drawStormHUD(ctx, viewWidth, time) {
       forecastTag = " \u2022 GUST!";
     }
 
-    if (stormSystemState.cargoInStorm) {
+    if (stormSystemState.inTempestEye) {
+      text = `TEMPEST EYE (SAFE) \u2022 ${dirLabel}${forecastTag}`;
+      textColor = "#6ee7b7";
+      strokeRgb = "52, 211, 153";
+      pulse = 0.55;
+    } else if (stormSystemState.cargoInStorm) {
       text = `IN STORM (${phaseTag}) \u2022 ${dirLabel} ${intensityPct}%${forecastTag}`;
       textColor = stormSystemState.gustActive ? "#fecaca" : "#fca5a5";
       strokeRgb = "239, 68, 68";

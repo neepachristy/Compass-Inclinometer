@@ -102,6 +102,29 @@ function getEffectiveFrictionSettings(progress) {
 }
 
 /**
+ * Returns the next upcoming friction zone ahead of the given progress, or null.
+ *
+ * @param {number} progress - Normalized route progress in [0, 1].
+ * @returns {Object|null} Upcoming friction zone or null.
+ */
+function getNextFrictionZone(progress) {
+  if (
+    !Number.isFinite(progress) ||
+    typeof currentLevelConfig === "undefined" ||
+    !Array.isArray(currentLevelConfig.frictionZones)
+  ) {
+    return null;
+  }
+  for (let i = 0; i < currentLevelConfig.frictionZones.length; i++) {
+    const zone = currentLevelConfig.frictionZones[i];
+    if (zone.startProgress > progress) {
+      return zone;
+    }
+  }
+  return null;
+}
+
+/**
  * Switches between HIGH FRICTION and ZERO FRICTION without resetting
  * cargo position or momentum.
  *
@@ -201,11 +224,20 @@ function drawFrictionHUD(ctx, viewWidth, progress = 0) {
   ctx.fillStyle = settings.primaryColor;
   ctx.fillText(settings.label, keyX + 22, keyY + 0.5);
 
-  // Short action / zone-override hint
+  // Short action / zone-override / upcoming transition hint
+  const nextZone = !activeZone ? getNextFrictionZone(progress) : null;
+  const nearNext = nextZone && nextZone.startProgress - progress <= 0.07;
+  const hintLabel = activeZone
+    ? "ZONE"
+    : nearNext
+    ? nextZone.mode === FRICTION_MODE_ZERO
+      ? "NEXT:0"
+      : "NEXT:HI"
+    : "SWITCH";
   ctx.textAlign = "right";
   ctx.font = '600 8px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = activeZone ? settings.primaryColor : "rgba(226, 232, 240, 0.65)";
-  ctx.fillText(activeZone ? "ZONE" : "SWITCH", pillX + pillW - 11, keyY + 0.5);
+  ctx.fillStyle = activeZone || nearNext ? settings.primaryColor : "rgba(226, 232, 240, 0.65)";
+  ctx.fillText(hintLabel, pillX + pillW - 11, keyY + 0.5);
 
   ctx.restore();
 }

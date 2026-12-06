@@ -115,6 +115,9 @@ function drawRouteCompletionOverlay(ctx, viewWidth, viewHeight) {
   if (!scoringState.runFinished) {
     return;
   }
+  if (typeof finalVictoryState !== "undefined" && finalVictoryState.active) {
+    return;
+  }
 
   ctx.save();
 

@@ -131,7 +131,9 @@ function updateStorms(deltaTime, route, load, balance) {
   const safeDelta = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
   const dynamicEnabled =
     typeof currentLevelConfig !== "undefined" &&
-    (currentLevelConfig.id === 3 || currentLevelConfig.id === 4);
+    (currentLevelConfig.id === 3 ||
+      currentLevelConfig.id === 4 ||
+      currentLevelConfig.id === 5);
 
   const cargoProgress =
     load && Number.isFinite(load.progress)
@@ -245,6 +247,65 @@ function updateStorms(deltaTime, route, load, balance) {
       }
     }
   }
+
+  // Evaluate The Tempest Eye (Level 5 centerpiece)
+  let inEye = false;
+  let inWall = false;
+  const eye = stormSystemState.tempestEye;
+  if (eye) {
+    eye.shiftTimer += safeDelta;
+    if (eye.shiftTimer >= eye.shiftCycleSeconds) {
+      eye.shiftTimer -= eye.shiftCycleSeconds;
+      eye.targetWindDirection *= -1;
+    }
+    eye.windShiftWarning =
+      eye.shiftCycleSeconds - eye.shiftTimer <= eye.shiftWarningSeconds;
+
+    const dirDiff = eye.targetWindDirection - eye.effectiveWindDirection;
+    const dirStep = STORM_WIND_SLEW_RATE * safeDelta;
+    if (Math.abs(dirDiff) <= dirStep) {
+      eye.effectiveWindDirection = eye.targetWindDirection;
+      eye.windDirection = eye.targetWindDirection;
+    } else {
+      eye.effectiveWindDirection += Math.sign(dirDiff) * dirStep;
+    }
+
+    eye.lightningTimer -= safeDelta;
+    if (eye.lightningTimer <= 0) {
+      eye.lightningTimer = 4.5;
+      eye.lightningFlash = 1.0;
+    } else if (eye.lightningFlash > 0) {
+      eye.lightningFlash = Math.max(0, eye.lightningFlash - 3.2 * safeDelta);
+    }
+
+    if (load && Number.isFinite(load.x) && Number.isFinite(load.y)) {
+      const distEye = Math.hypot(load.x - eye.x, load.y - eye.y);
+      if (distEye <= eye.eyeRadius) {
+        inEye = true;
+        activeName = "Tempest Eye (Safe)";
+        dominantDir = eye.windDirection;
+        dominantEffectiveDir = eye.effectiveWindDirection;
+        totalWindRate += eye.effectiveWindDirection * eye.maxWindForce * 0.14;
+      } else if (distEye <= eye.outerRadius) {
+        inWall = true;
+        inStorm = true;
+        activeName = "Tempest Wall";
+        dominantDir = eye.windDirection;
+        dominantEffectiveDir = eye.effectiveWindDirection;
+        const wallDepth =
+          1 - Math.abs(distEye - (eye.eyeRadius + eye.outerRadius) * 0.5) /
+              ((eye.outerRadius - eye.eyeRadius) * 0.65);
+        const factor = Math.max(0.35, Math.min(1.0, wallDepth));
+        totalWindRate +=
+          eye.effectiveWindDirection *
+          eye.maxWindForce *
+          factor *
+          progressMultiplier;
+      }
+    }
+  }
+  stormSystemState.inTempestEye = inEye;
+  stormSystemState.inTempestWall = inWall;
 
   stormSystemState.cargoInStorm = inStorm;
   stormSystemState.cargoNearStorm = nearStorm;
